@@ -1,0 +1,20 @@
+{
+  "displayName": "HydroOps Agent — High p95 Latency or MCP Ingestion Error Rate",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "LLM + MCP p95 latency > 1.5s (PromQL / GMP)",
+      "conditionPrometheusQueryLanguage": {
+        "query": "histogram_quantile(0.95, sum(rate(hydroops_mcp_tool_duration_seconds_bucket[5m])) by (le, tool_name)) > 1.5",
+        "duration": "60s"
+      }
+    },
+    {
+      "displayName": "MCP Tool Error Rate > 5% (PromQL / GMP)",
+      "conditionPrometheusQueryLanguage": {
+        "query": "sum(rate(hydroops_mcp_tool_duration_seconds_count{status=\"error\"}[5m])) / clamp_min(sum(rate(hydroops_mcp_tool_duration_seconds_count[5m])), 1) > 0.05",
+        "duration": "60s"
+      }
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hydroops-lstm-agent
+  namespace: ai-agents
+  labels:
+    app: hydroops-lstm-agent
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: hydroops-lstm-agent
+  template:
+    metadata:
+      labels:
+        app: hydroops-lstm-agent
+    spec:
+      serviceAccountName: hydroops-agent-wi-sa
+      containers:
+        - name: agent
+          image: europe-west2-docker.pkg.dev/adrian-cole-demo/hydroops/hydroops-lstm-agent:latest
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: GCP_PROJECT_ID
+              value: adrian-cole-demo
+            - name: OTEL_SERVICE_NAME
+              value: hydroops-lstm-agent
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi

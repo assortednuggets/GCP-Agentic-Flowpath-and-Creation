@@ -1,0 +1,13 @@
+apiVersion: monitoring.googleapis.com/v1
+kind: PodMonitoring
+metadata:
+  name: hydroops-lstm-agent-metrics
+  namespace: ai-agents
+spec:
+  selector:
+    matchLabels:
+      app: hydroops-lstm-agent
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

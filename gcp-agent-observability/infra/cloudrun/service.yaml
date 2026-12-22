@@ -1,0 +1,36 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: hydroops-lstm-agent
+  labels:
+    app: gcp-agent-obs-demo
+    managed-by: antigravity
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "1"
+        run.googleapis.com/cpu-throttling: "true"
+    spec:
+      containerConcurrency: 10
+      timeoutSeconds: 60
+      containers:
+        - image: europe-west2-docker.pkg.dev/adrian-cole-demo/hydroops/hydroops-lstm-agent:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: GCP_PROJECT_ID
+              value: adrian-cole-demo
+            - name: GCP_REGION
+              value: europe-west2
+            - name: OTEL_SERVICE_NAME
+              value: hydroops-lstm-agent
+            - name: GCS_PAYLOAD_BUCKET
+              value: adrian-cole-demo-agent-payloads
+            - name: EXPORT_TO_GCP
+              value: "true"
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
