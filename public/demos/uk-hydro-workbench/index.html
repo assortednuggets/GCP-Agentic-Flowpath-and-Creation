@@ -11,7 +11,7 @@
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
     crossorigin=""
   />
-  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/styles.css?v=20261228a" />
 </head>
 <body>
   <header class="topbar">
@@ -95,6 +95,8 @@
           <button id="btnToggleLidarHill" class="btn btn-secondary" title="Toggle Defra/EA 1m LiDAR DTM Hillshade WMS">1m LiDAR Hillshade</button>
           <button id="btnToggleLidarElev" class="btn btn-secondary" title="Toggle Defra/EA 1m LiDAR DTM Elevation WMS">1m LiDAR DTM</button>
           <button id="btnToggleSoil" class="btn btn-secondary" title="Toggle Whole-UK BGS UKSO Soil Texture WMS">UK Soil Map</button>
+          <button id="btnToggleRivers" class="btn btn-secondary" title="Toggle EA Statutory Main Rivers (cached on catchment click)">EA Rivers</button>
+          <button id="btnToggleStreams" class="btn btn-secondary" title="Toggle OSM Waterways, Streams & Ditches (cached on catchment click)">OSM Streams</button>
           <button id="btnToggleFz" class="btn btn-secondary" title="Toggle EA Flood Map for Planning (Flood Zones 2 & 3) WMS">EA Flood Zones</button>
         </div>
       </div>
@@ -133,15 +135,42 @@
             <span id="siteCoordBadge" class="badge-info">51.750°N, 1.250°W</span>
           </div>
           <div id="selectedCatchmentBanner" class="callout" style="display:none;margin-top:0;margin-bottom:8px;background:rgba(244,63,94,0.12);border-color:rgba(244,63,94,0.45);color:#fecdd3;"></div>
+          <div id="catchmentReadinessStrip" class="readiness-strip" style="display:none;">
+            <span class="r-pill" data-r="rivers">Rivers</span>
+            <span class="r-pill" data-r="lidar">LiDAR</span>
+            <span class="r-pill" data-r="soil">Soil</span>
+            <span class="r-pill" data-r="landcover">Land Use</span>
+            <span class="r-pill" data-r="climate">Climate</span>
+            <span class="r-pill" data-r="donors">Donors</span>
+            <span class="r-pill" data-r="hydrology">Tc / Lag</span>
+          </div>
           <div class="kv-grid">
-            <div class="kv"><span class="k">Drawn Site Area</span><strong id="drawnAreaReadout">— (click Draw Site)</strong></div>
+            <div class="kv"><span class="k">Drawn / Catchment Area</span><strong id="drawnAreaReadout">— (click catchment)</strong></div>
             <div class="kv"><span class="k">EA Stations Found</span><strong id="stationCountReadout">0</strong></div>
             <div class="kv"><span class="k">Flood Alerts (25 km)</span><strong id="floodAlertReadout">Checking…</strong></div>
             <div class="kv"><span class="k">WFD Catchment / CC</span><strong id="catchmentReadout">Checking…</strong></div>
-            <div class="kv"><span class="k">UK Soil Texture &amp; Depth</span><strong id="soilTexReadout">Checking…</strong></div>
+            <div class="kv kv-hover-wrap" tabindex="0">
+              <span class="k">UK Soil &amp; WRAP (hover)</span>
+              <strong id="soilTexReadout">Checking…</strong>
+              <div id="soilHoverPopover" class="kv-popover"><div class="pop-title">Soil &amp; Infiltration Details</div><div class="muted">Click a catchment or point to populate.</div></div>
+            </div>
             <div class="kv"><span class="k">Indicative WRAP Class</span><strong id="soilWrapReadout">Checking…</strong></div>
-            <div class="kv"><span class="k">Land Cover (OSM / S2)</span><strong id="lcClassReadout">Checking…</strong></div>
+            <div class="kv kv-hover-wrap" tabindex="0">
+              <span class="k">Predominant Land Use (hover)</span>
+              <strong id="lcClassReadout">Checking…</strong>
+              <div id="lcHoverPopover" class="kv-popover"><div class="pop-title">6-Class UK Land Use Breakdown</div><div class="muted">Hover after catchment loads to inspect all land-use percentages.</div></div>
+            </div>
             <div class="kv"><span class="k">Existing % Impervious</span><strong id="lcImpReadout">Checking…</strong></div>
+            <div class="kv kv-hover-wrap" tabindex="0">
+              <span class="k">Rivers &amp; Lag / Tc (hover)</span>
+              <strong id="riverLagReadout">—</strong>
+              <div id="riverHoverPopover" class="kv-popover"><div class="pop-title">Stream Lengths, Kirpich Tc &amp; SCS Lag</div><div class="muted">Auto-computed on catchment click.</div></div>
+            </div>
+            <div class="kv kv-hover-wrap" tabindex="0">
+              <span class="k">Cropped LiDAR &amp; Slope (hover)</span>
+              <strong id="lidarHoverSummary">—</strong>
+              <div id="lidarHoverPopover" class="kv-popover"><div class="pop-title">Buffered Cropped LiDAR DTM</div><div class="muted">Auto-cropped with 300 m buffer on click.</div></div>
+            </div>
             <div class="kv"><span class="k">Met Office SAAR / PET</span><strong id="climateSaarReadout">Checking…</strong></div>
             <div class="kv"><span class="k">UKCP18 Seasonal ΔP</span><strong id="climateDeltaReadout">Checking…</strong></div>
           </div>
@@ -149,8 +178,8 @@
 
         <div class="card">
           <div class="card-header">
-            <h2>Defra 1 m LiDAR Site Profile</h2>
-            <button id="btnScanLidar" class="btn btn-accent btn-xs">Scan 1 m LiDAR (150 m)</button>
+            <h2>Buffered Catchment LiDAR Profile</h2>
+            <span id="lidarAutoBadge" class="badge-info">Auto-Fetched on Click</span>
           </div>
           <div id="lidarGrid" class="kv-grid">
             <div class="kv"><span class="k">Elevation (Min / Mean / Max)</span><strong id="lidarElev">—</strong></div>
@@ -158,7 +187,7 @@
             <div class="kv"><span class="k">Drainage Aspect</span><strong id="lidarAspect">—</strong></div>
             <div class="kv"><span class="k">OSGB36 Grid (E, N)</span><strong id="lidarOsgb">—</strong></div>
           </div>
-          <div id="lidarNote" class="muted small-note">Click "Scan 1 m LiDAR" to query Defra WCS 2.0.1 bare-earth elevation &amp; slope for the active pin.</div>
+          <div id="lidarNote" class="muted small-note">Automatically cropped with a generous 300 m buffer around the selected catchment (no manual scan needed).</div>
         </div>
 
         <div class="card">
@@ -721,7 +750,7 @@
   ></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script>window.UK_HYDRO_API_BASE = "https://hydro.orrerycharts.com";</script>
-  <script src="js/suds.js?v=20261225e"></script>
-  <script src="js/app.js?v=20261225e"></script>
+  <script src="js/suds.js?v=20261228a"></script>
+  <script src="js/app.js?v=20261228a"></script>
 </body>
 </html>

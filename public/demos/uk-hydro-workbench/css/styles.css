@@ -10,6 +10,8 @@
   --warn: #f59e0b;
   --danger: #ef4444;
   --radius: 10px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 * { box-sizing: border-box; }
@@ -66,12 +68,15 @@ html, body {
   padding: 5px 10px;
   border-radius: 999px;
   white-space: nowrap;
+  max-width: 290px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .workspace {
   display: grid;
   grid-template-columns: 1fr 440px;
-  height: calc(100vh - 62px);
+  height: calc(100dvh - 62px);
 }
 
 .map-pane { position: relative; height: 100%; }
@@ -115,12 +120,16 @@ html, body {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), transform 160ms var(--ease-out);
 }
-.btn:hover:not(:disabled) { border-color: var(--accent); background: #1c2c4c; }
+.btn:active:not(:disabled) { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled) { border-color: var(--accent); background: #1c2c4c; }
+  .btn-primary:hover:not(:disabled) { background: #0369a1; }
+  .station-item:hover { border-color: var(--accent); background: rgba(56, 189, 248, 0.12); }
+}
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
-.btn-primary:hover:not(:disabled) { background: #0369a1; }
 .btn-accent { background: rgba(34, 197, 94, 0.18); border-color: #22c55e; color: #bbf7d0; }
 .btn-accent.active { background: #16a34a; color: #fff; }
 .btn-secondary.active { background: rgba(56, 189, 248, 0.25); border-color: var(--accent); color: #fff; }
@@ -302,9 +311,102 @@ html, body {
 .badge-ok { background: rgba(34, 197, 94, 0.15); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.35); }
 
 .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.kv { background: rgba(11, 18, 32, 0.55); border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; }
+.kv { background: rgba(11, 18, 32, 0.55); border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; position: relative; }
 .kv .k { display: block; font-size: 10.5px; color: var(--muted); }
-.kv strong { font-size: 12.5px; color: #f8fafc; }
+.kv strong { font-size: 12.5px; color: #f8fafc; font-variant-numeric: tabular-nums; }
+
+/* Hover-on / hover-off detail popovers for Site KPI boxes */
+.kv-hover-wrap {
+  cursor: help;
+  border-color: rgba(56, 189, 248, 0.28);
+  transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+.kv-hover-wrap .k::after {
+  content: " ▾";
+  color: var(--accent);
+  font-size: 10px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .kv-hover-wrap:hover {
+    border-color: var(--accent);
+    background: rgba(56, 189, 248, 0.08);
+    z-index: 40;
+  }
+}
+.kv-hover-wrap:focus-within { border-color: var(--accent); z-index: 40; }
+.kv-popover {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  min-width: 248px;
+  max-width: 310px;
+  background: #0d1629;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 9px;
+  padding: 9px 11px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  z-index: 900;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #dbeafe;
+  transform-origin: top left;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.96);
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), visibility 150ms;
+}
+.kv-grid > .kv-hover-wrap:nth-child(even) .kv-popover {
+  left: auto;
+  right: 0;
+  transform-origin: top right;
+}
+.kv-hover-wrap:hover .kv-popover,
+.kv-hover-wrap:focus-within .kv-popover {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  visibility: visible;
+  pointer-events: auto;
+}
+.pop-title { font-weight: 700; color: #7dd3fc; margin-bottom: 5px; font-size: 11px; }
+.pop-row { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; border-bottom: 1px solid rgba(36, 52, 84, 0.5); font-variant-numeric: tabular-nums; }
+.pop-row:last-child { border-bottom: none; }
+.pop-row span { color: var(--muted); }
+.pop-row strong { color: #f8fafc; font-size: 11px; }
+.lc-bar-row { display: grid; grid-template-columns: 78px 1fr 40px; align-items: center; gap: 6px; padding: 2px 0; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.lc-bar-track { height: 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.16); overflow: hidden; }
+.lc-bar-fill { height: 100%; border-radius: 999px; background: #38bdf8; }
+
+/* Non-blocking Catchment Pre-Fetch Readiness Strip */
+.readiness-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.r-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--muted);
+  transition: background-color 180ms var(--ease-out), border-color 180ms var(--ease-out), color 180ms var(--ease-out);
+}
+.r-pill.loading { border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc; background: rgba(56, 189, 248, 0.1); }
+.r-pill.ready { border-color: rgba(34, 197, 94, 0.45); color: #86efac; background: rgba(34, 197, 94, 0.14); }
+.r-pill.warn { border-color: rgba(245, 158, 11, 0.45); color: #fde68a; background: rgba(245, 158, 11, 0.12); }
+
+.tab-btn:active:not(:disabled) { transform: scale(0.97); }
+.metric strong, .hymod-row strong, .scs-row { font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .tab-btn, .r-pill, .kv-popover {
+    transition-property: opacity, background-color, border-color, color, visibility;
+  }
+  .kv-popover { transform: none; }
+}
 
 .station-list {
   max-height: 195px;
@@ -324,7 +426,7 @@ html, body {
   cursor: pointer;
   font-size: 12px;
 }
-.station-item:hover, .station-item.selected { border-color: var(--accent); background: rgba(56, 189, 248, 0.12); }
+.station-item.selected { border-color: var(--accent); background: rgba(56, 189, 248, 0.12); }
 .station-sub { font-size: 11px; color: var(--muted); }
 
 .chart-wrap { position: relative; height: 210px; width: 100%; }

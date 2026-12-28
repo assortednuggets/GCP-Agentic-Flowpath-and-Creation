@@ -26,6 +26,9 @@
   let latestFehResult = null;
   let latestHymodResult = null;
   let latestLstmResult = null;
+  let latestCatchmentBundle = null;
+  let riversLayer = null;
+  let streamsLayer = null;
   let importedFehXmlCds = null;
   let latestQbarLs = 8.85;
   let activeTab = "ea";
@@ -907,8 +910,215 @@
   document.getElementById("radiusSelect").addEventListener("change", () => setSiteLocation(activeLat, activeLon, false));
   document.getElementById("propFilter").addEventListener("change", () => setSiteLocation(activeLat, activeLon, false));
   document.getElementById("btnRefreshEa").addEventListener("click", () => setSiteLocation(activeLat, activeLon, false));
-  document.getElementById("btnScanLidar").addEventListener("click", scanLidarProfile);
+  document.getElementById("btnScanLidar")?.addEventListener("click", scanLidarProfile);
   measureSelect.addEventListener("change", () => loadMeasureReadings(measureSelect.value, measureSelect.selectedOptions[0]?.dataset.unit || ""));
+
+  // --- Hidden-until-toggled EA Rivers & OSM Streams layers (instant from cached bundle) ---
+  function renderCachedRiverLayer(kind, btn) {
+    const isMain = kind === "main";
+    const existing = isMain ? riversLayer : streamsLayer;
+    if (existing) {
+      map.removeLayer(existing);
+      if (isMain) riversLayer = null; else streamsLayer = null;
+      btn.classList.remove("active");
+      return;
+    }
+    const rData = latestCatchmentBundle?.rivers;
+    const gj = isMain ? rData?.main_rivers_geojson : rData?.waterways_geojson;
+    if (!gj || !gj.features?.length) {
+      setStatus(`No cached ${isMain ? "EA Main Rivers" : "OSM Streams"} yet — click a catchment first`);
+      return;
+    }
+    const lyr = L.geoJSON(gj, {
+      style: isMain
+        ? { color: "#0ea5e9", weight: 2.6, opacity: 0.92 }
+        : { color: "#38bdf8", weight: 1.4, opacity: 0.72, dashArray: "3,3" },
+      onEachFeature: (feat, l) => {
+        const name = feat.properties?.name || feat.properties?.waterway || (isMain ? "EA Main River" : "Watercourse");
+        l.bindTooltip(`<strong>${name}</strong>`, { sticky: true });
+      },
+    }).addTo(map);
+    if (isMain) riversLayer = lyr; else streamsLayer = lyr;
+    btn.classList.add("active");
+  }
+  document.getElementById("btnToggleRivers")?.addEventListener("click", (e) => renderCachedRiverLayer("main", e.currentTarget));
+  document.getElementById("btnToggleStreams")?.addEventListener("click", (e) => renderCachedRiverLayer("osm", e.currentTarget));
+
+  // --- One-Click Catchment Pre-Fetch Bundle + Hover-Reveal Popovers ---
+  function setReadinessPills(stateMap) {
+    const strip = document.getElementById("catchmentReadinessStrip");
+    if (!strip) return;
+    strip.style.display = "flex";
+    strip.querySelectorAll(".r-pill").forEach((pill) => {
+      const k = pill.dataset.r;
+      const val = stateMap[k];
+      pill.classList.remove("loading", "ready", "warn");
+      if (val === "loading") pill.classList.add("loading");
+      else if (val === true) pill.classList.add("ready");
+      else if (val === false) pill.classList.add("warn");
+    });
+  }
+
+  function populateBundlePopovers(bundle) {
+    if (!bundle || bundle.status !== "ok") return;
+    latestCatchmentBundle = bundle;
+
+    // Update readiness pills
+    if (bundle.readiness) setReadinessPills(bundle.readiness);
+
+    // 1. Predominant Land Use + 6-Class Hover Breakdown
+    const lcScs = bundle.landcover_scs || {};
+    const lcSite = bundle.landcover_site || {};
+    const pcts = lcScs.landuse_pcts || {};
+    const pred = bundle.predominant_landuse;
+    if (pred) {
+      document.getElementById("lcClassReadout").textContent = `${pred.label} (${pred.pct}%)`;
+    } else if (lcSite.site_classification) {
+      document.getElementById("lcClassReadout").textContent = lcSite.site_classification;
+    }
+    if (lcSite.existing_impervious_pct != null) {
+      document.getElementById("lcImpReadout").textContent = `${lcSite.existing_impervious_pct}%`;
+      const swmmImp = document.getElementById("swmmImp");
+      if (swmmImp) swmmImp.value = String(Math.min(95, Math.max(5, Math.round(lcSite.existing_impervious_pct))));
+    }
+    const lcLabels = [
+      ["woodland", "Woodland", "#22c55e"],
+      ["arable", "Arable", "#eab308"],
+      ["grassland", "Grassland", "#84cc16"],
+      ["heath_peat", "Heath/Peat", "#a855f7"],
+      ["suburban", "Suburban", "#fb923c"],
+      ["urban_roads", "Urban/Roads", "#f43f5e"],
+    ];
+    const lcPop = document.getElementById("lcHoverPopover");
+    if (lcPop && Object.keys(pcts).length) {
+      lcPop.innerHTML = `<div class="pop-title">6-Class UK Land Use (Hover View)</div>` +
+        lcLabels.map(([k, lbl, col]) => {
+          const v = Number(pcts[k] ?? pcts[`${k}_pct`] ?? 0);
+          return `<div class="lc-bar-row"><span>${lbl}</span><div class="lc-bar-track"><div class="lc-bar-fill" style="width:${Math.min(100, v)}%;background:${col};"></div></div><strong>${v.toFixed(1)}%</strong></div>`;
+        }).join("") +
+        (lcSite.existing_impervious_pct != null ? `<div class="pop-row" style="margin-top:4px;"><span>Site Impervious (OSM/S2)</span><strong>${lcSite.existing_impervious_pct}%</strong></div>` : "");
+    }
+
+    // 2. Soil Hover Popover
+    const soil = bundle.soil || {};
+    if (soil.status === "ok" || soil.soil_texture) {
+      latestSoil = soil;
+      document.getElementById("soilTexReadout").textContent = soil.soil_texture || soil.parent_material || "UKSO Loaded";
+      document.getElementById("soilWrapReadout").textContent = soil.indicative_wrap_class ? `Type ${soil.indicative_wrap_class} (HSG ${lcScs.hsg || "—"})` : "—";
+      const sp = document.getElementById("soilHoverPopover");
+      if (sp) {
+        sp.innerHTML = `<div class="pop-title">BGS UKSO Soil &amp; Infiltration</div>` +
+          `<div class="pop-row"><span>Texture</span><strong>${soil.soil_texture || "—"}</strong></div>` +
+          `<div class="pop-row"><span>Depth</span><strong>${soil.soil_depth || "—"}</strong></div>` +
+          `<div class="pop-row"><span>Parent Material</span><strong>${soil.parent_material || "—"}</strong></div>` +
+          `<div class="pop-row"><span>WRAP / HSG</span><strong>Class ${soil.indicative_wrap_class || "—"} / HSG ${lcScs.hsg || "—"}</strong></div>` +
+          (soil.bgs_permeability ? `<div class="pop-row"><span>Permeability</span><strong>${soil.bgs_permeability}</strong></div>` : "");
+      }
+    }
+
+    // 3. Rivers + Kirpich Tc / Bransby-Williams / SCS Lag / ReFH1 Tp Hover Popover
+    const rv = bundle.rivers || {};
+    const bh = bundle.base_hydrology || {};
+    const tcKirpVal = bh.tc_kirpich_min ?? bh.kirpich_tc_min;
+    const tcKirpHr = bh.tc_kirpich_hr ?? bh.kirpich_tc_hr;
+    const tLagVal = bh.t_lag_scs_min ?? bh.scs_lag_min;
+    const tLagHr = bh.t_lag_scs_hr ?? bh.scs_lag_hr;
+    const bwTcVal = bh.tc_bransby_williams_min ?? bh.bransby_williams_tc_min;
+    const tpVal = bh.tp_refh1_hr ?? bh.indicative_refh_tp_hr;
+    const durVal = bh.critical_storm_duration_hr ?? bh.recommended_storm_dur_hr;
+    const tcKirp = tcKirpVal != null ? `${tcKirpVal} min` : "—";
+    const tLag = tLagVal != null ? `${tLagVal} min` : "—";
+    const riverLagEl = document.getElementById("riverLagReadout");
+    if (riverLagEl) {
+      riverLagEl.textContent = `${Number(rv.total_watercourse_km || 0).toFixed(1)} km · Tc ${tcKirp}`;
+    }
+    const rp = document.getElementById("riverHoverPopover");
+    if (rp) {
+      rp.innerHTML = `<div class="pop-title">Watercourses, Kirpich Tc &amp; SCS Lag</div>` +
+        `<div class="pop-row"><span>EA Main Rivers</span><strong>${Number(rv.main_river_length_km || 0).toFixed(2)} km (${rv.main_river_count || 0})</strong></div>` +
+        `<div class="pop-row"><span>OSM Streams/Ditches</span><strong>${Number(rv.osm_waterway_length_km || 0).toFixed(2)} km (${rv.osm_waterway_count || 0})</strong></div>` +
+        `<div class="pop-row"><span>Drainage Density</span><strong>${Number(rv.drainage_density_km_per_km2 || 0).toFixed(2)} km/km²</strong></div>` +
+        `<div class="pop-row"><span>Longest Flow Path (L)</span><strong>${Number(rv.longest_flow_path_km || 0).toFixed(2)} km</strong></div>` +
+        `<div class="pop-row"><span>Kirpich Tc</span><strong>${tcKirp} (${tcKirpHr ?? "—"} hr)</strong></div>` +
+        `<div class="pop-row"><span>Bransby-Williams Tc</span><strong>${bwTcVal ?? "—"} min</strong></div>` +
+        `<div class="pop-row"><span>SCS Lag (0.6·Tc)</span><strong>${tLag} (${tLagHr ?? "—"} hr)</strong></div>` +
+        `<div class="pop-row"><span>ReFH1 Tp / Crit Dur</span><strong>${tpVal ?? "—"} hr / ${durVal ?? "—"} hr</strong></div>`;
+    }
+
+    // 4. Buffered Cropped LiDAR Hover Popover + Card
+    const ld = bundle.lidar || {};
+    if (ld.elev_mean_m != null) {
+      latestLidar = ld;
+      const sumEl = document.getElementById("lidarHoverSummary");
+      if (sumEl) sumEl.textContent = `${ld.elev_mean_m} m · ${ld.slope_mean_pct}%`;
+      document.getElementById("lidarElev").textContent = `${ld.elev_min_m} / ${ld.elev_mean_m} / ${ld.elev_max_m} m`;
+      document.getElementById("lidarSlope").textContent = `${ld.relief_m} m / ${ld.slope_mean_pct}%`;
+      document.getElementById("lidarAspect").textContent = ld.dominant_aspect_compass || "—";
+      document.getElementById("lidarOsgb").textContent = ld.osgb_easting ? `${Math.round(ld.osgb_easting)}, ${Math.round(ld.osgb_northing)}` : "—";
+      const badge = document.getElementById("lidarAutoBadge");
+      if (badge) {
+        badge.textContent = `${ld.effective_res_m || 1} m · +${ld.buffer_m || 300} m Buffer`;
+        badge.className = "badge-ok";
+      }
+      const lp = document.getElementById("lidarHoverPopover");
+      if (lp) {
+        const hyp = ld.hypsometry_m || {};
+        lp.innerHTML = `<div class="pop-title">Cropped Defra LiDAR DTM</div>` +
+          `<div class="pop-row"><span>Resolution / Buffer</span><strong>${ld.effective_res_m || 1} m / +${ld.buffer_m || 300} m</strong></div>` +
+          `<div class="pop-row"><span>Min / Mean / Max</span><strong>${ld.elev_min_m} / ${ld.elev_mean_m} / ${ld.elev_max_m} m</strong></div>` +
+          `<div class="pop-row"><span>Hypsometry (p10/50/90)</span><strong>${hyp.p10 ?? "—"} / ${hyp.p50 ?? "—"} / ${hyp.p90 ?? "—"} m</strong></div>` +
+          `<div class="pop-row"><span>Slope Mean / Med / Max</span><strong>${ld.slope_mean_pct}% / ${ld.slope_median_pct ?? "—"}% / ${ld.slope_max_pct ?? "—"}%</strong></div>` +
+          `<div class="pop-row"><span>Aspect</span><strong>${ld.dominant_aspect_compass || "—"}</strong></div>`;
+      }
+      const swmmSlope = document.getElementById("swmmSlope");
+      if (swmmSlope && ld.slope_mean_pct > 0) swmmSlope.value = String(Math.min(30, Math.max(0.2, ld.slope_mean_pct)));
+    }
+
+    // 5. Auto-sync climate & SCS baseline
+    if (bundle.climate?.saar_mm) {
+      latestClimate = bundle.climate;
+      document.getElementById("sudsSaar").value = String(Math.round(bundle.climate.saar_mm));
+      document.getElementById("climateSaarReadout").textContent = `${Math.round(bundle.climate.saar_mm)} / ${Math.round(bundle.climate.pet_mm_yr || 0)} mm`;
+    }
+    if (Object.keys(pcts).length && typeof scsBaselinePcts !== "undefined") {
+      Object.keys(pcts).forEach((k) => {
+        const shortK = k.replace("_pct", "");
+        if (shortK in scsBaselinePcts) scsBaselinePcts[shortK] = Number(pcts[k]);
+      });
+    }
+
+    // Refresh any currently-on river/stream layers for the new catchment
+    const btnR = document.getElementById("btnToggleRivers");
+    const btnS = document.getElementById("btnToggleStreams");
+    if (riversLayer) { map.removeLayer(riversLayer); riversLayer = null; if (btnR) renderCachedRiverLayer("main", btnR); }
+    if (streamsLayer) { map.removeLayer(streamsLayer); streamsLayer = null; if (btnS) renderCachedRiverLayer("osm", btnS); }
+
+    recalcSuDS();
+    setStatus(`Bundle ready (${bundle.elapsed_s}s${bundle.cached ? " cached" : ""}) — rivers, LiDAR, soil, land use & Tc/Lag loaded`);
+  }
+
+  async function fetchCatchmentBundle(lat, lon, feat = null, props = null) {
+    setReadinessPills({ rivers: "loading", lidar: "loading", soil: "loading", landcover: "loading", climate: "loading", donors: "loading", hydrology: "loading" });
+    try {
+      const r = await fetch(apiUrl("/api/catchment/bundle"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lat,
+          lon,
+          catchment_id: props?.id || null,
+          catchment_name: props?.name || null,
+          catchment_geojson: feat || null,
+          area_km2: props?.area_km2 || null,
+          buffer_m: 300,
+        }),
+      });
+      const bundle = await r.json();
+      populateBundlePopovers(bundle);
+    } catch (err) {
+      setStatus(`Bundle pre-fetch error: ${err.message}`);
+    }
+  }
 
   btnExportSeriesCsv.addEventListener("click", () => {
     if (!activeSeries.length) return;
@@ -1159,9 +1369,9 @@
 
             const clickLat = ev.latlng.lat;
             const clickLon = ev.latlng.lng;
-            setStatus(`Isolated "${p.name}" — loading EA gauges, Soil, Land Cover & 1 m LiDAR…`);
-            await setSiteLocation(clickLat, clickLon, false);
-            scanLidarProfile();
+            setStatus(`Isolated "${p.name}" — auto-fetching rivers, cropped LiDAR, soils, land use & Tc/Lag…`);
+            setSiteLocation(clickLat, clickLon, false);
+            fetchCatchmentBundle(clickLat, clickLon, feat, p);
           });
         },
       }).addTo(catchmentMosaicGroup);
