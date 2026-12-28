@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 480" width="800" height="480">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="55%" stop-color="#0f1f3a"/>
+      <stop offset="100%" stop-color="#0c192c"/>
+    </linearGradient>
+    <linearGradient id="flow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="fut" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f43f5e" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#f43f5e" stop-opacity="0.02"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="480" fill="url(#bg)"/>
+  <!-- Subtle grid -->
+  <g stroke="#1e293b" stroke-width="1" opacity="0.55">
+    <line x1="0" y1="80" x2="800" y2="80"/><line x1="0" y1="160" x2="800" y2="160"/>
+    <line x1="0" y1="240" x2="800" y2="240"/><line x1="0" y1="320" x2="800" y2="320"/>
+    <line x1="0" y1="400" x2="800" y2="400"/>
+    <line x1="160" y1="0" x2="160" y2="480"/><line x1="320" y1="0" x2="320" y2="480"/>
+    <line x1="480" y1="0" x2="480" y2="480"/><line x1="640" y1="0" x2="640" y2="480"/>
+  </g>
+  <!-- Left Map Panel Mock -->
+  <rect x="28" y="64" width="380" height="360" rx="14" fill="#0d1729" stroke="#233452" stroke-width="1.5"/>
+  <!-- Stylized isolated UK catchment polygon -->
+  <path d="M120 190 L165 142 L228 135 L278 168 L315 215 L296 286 L232 325 L162 308 L112 260 Z"
+        fill="#f43f5e" fill-opacity="0.18" stroke="#f43f5e" stroke-width="2.5"/>
+  <!-- River channel inside catchment -->
+  <path d="M150 165 Q200 205 190 238 T258 292" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+  <!-- EA telemetry dots -->
+  <circle cx="195" cy="212" r="7" fill="#06b6d4" stroke="#ffffff" stroke-width="2"/>
+  <circle cx="242" cy="260" r="7" fill="#22c55e" stroke="#ffffff" stroke-width="2"/>
+  <circle cx="158" cy="252" r="6" fill="#f59e0b" stroke="#ffffff" stroke-width="1.8"/>
+  <circle cx="272" cy="196" r="6" fill="#818cf8" stroke="#ffffff" stroke-width="1.8"/>
+  <circle cx="222" cy="162" r="5" fill="#06b6d4" stroke="#ffffff" stroke-width="1.5"/>
+  <rect x="44" y="80" width="178" height="28" rx="7" fill="#13223b" stroke="#334155"/>
+  <text x="56" y="99" fill="#e2e8f0" font-family="Inter, system-ui, sans-serif" font-size="11.5" font-weight="600">EA WFD • 1m LiDAR • BGS</text>
+  <rect x="44" y="380" width="348" height="30" rx="7" fill="#13223b" stroke="#334155"/>
+  <text x="56" y="399" fill="#94a3b8" font-family="Inter, system-ui, sans-serif" font-size="11">Isolated Catchment • Click-to-Load Telemetry, Soil &amp; Climate</text>
+  <!-- Right Workbench Panel Mock -->
+  <rect x="424" y="64" width="348" height="360" rx="14" fill="#0d1729" stroke="#233452" stroke-width="1.5"/>
+  <!-- Tabs -->
+  <g font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">
+    <rect x="440" y="80" width="76" height="24" rx="6" fill="#1e293b" stroke="#38bdf8"/><text x="478" y="96" fill="#fff">FEH 2025</text>
+    <rect x="522" y="80" width="76" height="24" rx="6" fill="#152238"/><text x="560" y="96" fill="#94a3b8">SWMM 5.2</text>
+    <rect x="604" y="80" width="76" height="24" rx="6" fill="#152238"/><text x="642" y="96" fill="#94a3b8">HYMOD</text>
+    <rect x="686" y="80" width="70" height="24" rx="6" fill="#152238"/><text x="721" y="96" fill="#c084fc">LSTM</text>
+  </g>
+  <!-- KPI Chips -->
+  <rect x="440" y="116" width="152" height="58" rx="9" fill="#132038" stroke="#243454"/>
+  <text x="452" y="135" fill="#94a3b8" font-family="Inter, system-ui, sans-serif" font-size="10">Q100 (Present → 2070s)</text>
+  <text x="452" y="159" fill="#f8fafc" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="800">41.3 → 57.8 m³/s</text>
+  <rect x="604" y="116" width="152" height="58" rx="9" fill="#132038" stroke="#243454"/>
+  <text x="616" y="135" fill="#94a3b8" font-family="Inter, system-ui, sans-serif" font-size="10">671-Basin UK LSTM</text>
+  <text x="616" y="159" fill="#86efac" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="800">NSE 0.873</text>
+  <!-- Hydrograph Chart -->
+  <rect x="440" y="190" width="316" height="172" rx="10" fill="#111d33" stroke="#243454"/>
+  <path d="M454 340 Q510 338 548 278 T612 222 Q645 268 690 318 T744 338 L744 348 L454 348 Z" fill="url(#fut)"/>
+  <path d="M454 340 Q510 338 548 278 T612 222 Q645 268 690 318 T744 338" fill="none" stroke="#f43f5e" stroke-width="2.6"/>
+  <path d="M454 342 Q510 340 548 296 T612 256 Q645 292 690 326 T744 341 L744 348 L454 348 Z" fill="url(#flow)"/>
+  <path d="M454 342 Q510 340 548 296 T612 256 Q645 292 690 326 T744 341" fill="none" stroke="#38bdf8" stroke-width="2.6"/>
+  <text x="456" y="210" fill="#cbd5e1" font-family="Inter, system-ui, sans-serif" font-size="10.5" font-weight="600">Reconciled Hydrograph • Present vs 2070s (+40% CC)</text>
+  <!-- Bottom badge strip -->
+  <rect x="440" y="376" width="316" height="34" rx="8" fill="#112926" stroke="#16a34a" stroke-opacity="0.5"/>
+  <text x="456" y="397" fill="#86efac" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600">1,365 UK Stations • 104-Doc RAG • M3 → DeepSeek → Gemini</text>
+  <!-- Top Header -->
+  <text x="28" y="40" fill="#f8fafc" font-family="Inter, system-ui, sans-serif" font-size="22" font-weight="800">UK Hydrology &amp; SuDS Workbench</text>
+  <rect x="572" y="18" width="200" height="28" rx="14" fill="#0ea5e9" fill-opacity="0.2" stroke="#38bdf8"/>
+  <text x="672" y="36" fill="#7dd3fc" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" text-anchor="middle">LIVE 8-TAB FULL-STACK DEMO</text>
+</svg>

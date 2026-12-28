@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UK Hydrology Workbench — EA Live API &amp; SuDS Base Map</title>
+
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <a href="../../index.html" class="btn btn-secondary" style="text-decoration:none;white-space:nowrap;">← Portfolio</a>
+      <div class="brand-badge">UK-HYDRO</div>
+      <div>
+        <h1>UK Hydrology &amp; SuDS Workbench</h1>
+        <p class="subtitle">Environment Agency Live Hydrology API • Defra Flood Overlays • IH124 / FSSR 6 Greenfield Runoff • FEH XML Ready</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <select id="climateScenarioSelect" class="compact-select" title="Met Office HadUK-Grid / UKCP18 Climate Scenario">
+        <option value="baseline_1991_2020">HadUK 1991–2020 Baseline</option>
+        <option value="ukcp18_2050s_2c">UKCP18 2050s (+2°C)</option>
+        <option value="ukcp18_2070s_4c_rcp85" selected>UKCP18 2070s (+4°C / RCP8.5)</option>
+      </select>
+      <form id="postcodeForm" class="postcode-search" autocomplete="off">
+        <input id="postcodeInput" type="text" placeholder="UK Postcode (e.g. BN1 1EE)" maxlength="12" />
+        <button type="submit" class="btn btn-primary">Go</button>
+      </form>
+      <span id="statusPill" class="hint-pill">Click any catchment on the map to isolate &amp; load</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- LEFT: INTERACTIVE UK MAP -->
+    <section class="map-pane">
+      <div id="map"></div>
+
+      <!-- Floating Top Toolbar -->
+      <div class="map-toolbar">
+        <div class="toolbar-group">
+          <label for="basemapSelect">Basemap</label>
+          <select id="basemapSelect">
+            <option value="arcgis_topo" selected>ArcGIS World Topo</option>
+            <option value="arcgis_dark">ArcGIS Dark Gray</option>
+            <option value="arcgis_imagery">ArcGIS World Imagery</option>
+            <option value="arcgis_street">ArcGIS World Street</option>
+            <option value="arcgis_relief">ArcGIS Shaded Relief</option>
+            <option value="arcgis_hillshade">ArcGIS World Hillshade</option>
+            <option value="arcgis_natgeo">ArcGIS NatGeo</option>
+            <option value="osm">OpenStreetMap</option>
+          </select>
+        </div>
+
+        <div class="toolbar-group">
+          <label for="catchmentLevelSelect">EA Catchments</label>
+          <select id="catchmentLevelSelect">
+            <option value="off">Off</option>
+            <option value="water_body" selected>Water Bodies (Full Mosaic)</option>
+            <option value="operational">Operational Catchments</option>
+            <option value="management">Management Catchments (92)</option>
+            <option value="rbd">River Basin Districts (10)</option>
+          </select>
+        </div>
+
+        <div class="toolbar-group">
+          <label for="radiusSelect">EA Search Radius</label>
+          <select id="radiusSelect">
+            <option value="5">5 km</option>
+            <option value="10">10 km</option>
+            <option value="15" selected>15 km</option>
+            <option value="25">25 km</option>
+          </select>
+        </div>
+
+        <div class="toolbar-group">
+          <label for="propFilter">Station Type</label>
+          <select id="propFilter">
+            <option value="" selected>All EA Stations</option>
+            <option value="waterFlow">River Flow (m³/s)</option>
+            <option value="rainfall">Rainfall (mm)</option>
+            <option value="waterLevel">Water Level (m)</option>
+          </select>
+        </div>
+
+        <div class="toolbar-actions">
+          <button id="btnDrawSite" class="btn btn-accent" title="Click points on map to outline a development site and compute area (ha)">Draw Site Polygon</button>
+          <button id="btnClearSite" class="btn btn-secondary" title="Clear drawn site polygon">Clear Site</button>
+          <button id="btnToggleLidarHill" class="btn btn-secondary" title="Toggle Defra/EA 1m LiDAR DTM Hillshade WMS">1m LiDAR Hillshade</button>
+          <button id="btnToggleLidarElev" class="btn btn-secondary" title="Toggle Defra/EA 1m LiDAR DTM Elevation WMS">1m LiDAR DTM</button>
+          <button id="btnToggleSoil" class="btn btn-secondary" title="Toggle Whole-UK BGS UKSO Soil Texture WMS">UK Soil Map</button>
+          <button id="btnToggleFz" class="btn btn-secondary" title="Toggle EA Flood Map for Planning (Flood Zones 2 & 3) WMS">EA Flood Zones</button>
+        </div>
+      </div>
+
+      <!-- Floating Legend -->
+      <div class="map-legend">
+        <div class="legend-title">EA Telemetry Legend</div>
+        <div class="legend-row"><span class="dot dot-flow"></span> River Flow Station</div>
+        <div class="legend-row"><span class="dot dot-rain"></span> Rain Gauge</div>
+        <div class="legend-row"><span class="dot dot-level"></span> Water Level / Other</div>
+        <div class="legend-row"><span class="dot dot-site"></span> Active Site Pin / Polygon</div>
+      </div>
+    </section>
+
+    <!-- RIGHT: MODULAR WORKBENCH PANEL -->
+    <aside class="dashboard-pane">
+      <!-- Module Switcher Tabs (8-Mode Toggle Shell — 2x4 Grid) -->
+      <nav class="module-tabs module-tabs-8" role="tablist">
+        <button class="tab-btn active" data-tab="ea">1. Site</button>
+        <button class="tab-btn" data-tab="suds">2. SuDS</button>
+        <button class="tab-btn" data-tab="swmm">3. SWMM</button>
+        <button class="tab-btn" data-tab="scs">4. SCS</button>
+        <button class="tab-btn" data-tab="feh">5. FEH</button>
+        <button class="tab-btn" data-tab="hymod">6. HYMOD</button>
+        <button class="tab-btn" data-tab="lstm">7. LSTM</button>
+        <button class="tab-btn" data-tab="agents">8. AI Lab</button>
+      </nav>
+      <!-- Pattern C: Instant Deterministic QA Compliance Banner -->
+      <div id="qaBanner" class="qa-banner" style="display:none;"></div>
+
+      <!-- TAB 1: EA LIVE HYDROLOGY & FLOOD MONITORING -->
+      <div id="tab-ea" class="tab-panel active">
+        <div class="card">
+          <div class="card-header">
+            <h2 id="activeSiteHeading">Active Site / Selected Catchment</h2>
+            <span id="siteCoordBadge" class="badge-info">51.750°N, 1.250°W</span>
+          </div>
+          <div id="selectedCatchmentBanner" class="callout" style="display:none;margin-top:0;margin-bottom:8px;background:rgba(244,63,94,0.12);border-color:rgba(244,63,94,0.45);color:#fecdd3;"></div>
+          <div class="kv-grid">
+            <div class="kv"><span class="k">Drawn Site Area</span><strong id="drawnAreaReadout">— (click Draw Site)</strong></div>
+            <div class="kv"><span class="k">EA Stations Found</span><strong id="stationCountReadout">0</strong></div>
+            <div class="kv"><span class="k">Flood Alerts (25 km)</span><strong id="floodAlertReadout">Checking…</strong></div>
+            <div class="kv"><span class="k">WFD Catchment / CC</span><strong id="catchmentReadout">Checking…</strong></div>
+            <div class="kv"><span class="k">UK Soil Texture &amp; Depth</span><strong id="soilTexReadout">Checking…</strong></div>
+            <div class="kv"><span class="k">Indicative WRAP Class</span><strong id="soilWrapReadout">Checking…</strong></div>
+            <div class="kv"><span class="k">Land Cover (OSM / S2)</span><strong id="lcClassReadout">Checking…</strong></div>
+            <div class="kv"><span class="k">Existing % Impervious</span><strong id="lcImpReadout">Checking…</strong></div>
+            <div class="kv"><span class="k">Met Office SAAR / PET</span><strong id="climateSaarReadout">Checking…</strong></div>
+            <div class="kv"><span class="k">UKCP18 Seasonal ΔP</span><strong id="climateDeltaReadout">Checking…</strong></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Defra 1 m LiDAR Site Profile</h2>
+            <button id="btnScanLidar" class="btn btn-accent btn-xs">Scan 1 m LiDAR (150 m)</button>
+          </div>
+          <div id="lidarGrid" class="kv-grid">
+            <div class="kv"><span class="k">Elevation (Min / Mean / Max)</span><strong id="lidarElev">—</strong></div>
+            <div class="kv"><span class="k">Relief / Mean Slope</span><strong id="lidarSlope">—</strong></div>
+            <div class="kv"><span class="k">Drainage Aspect</span><strong id="lidarAspect">—</strong></div>
+            <div class="kv"><span class="k">OSGB36 Grid (E, N)</span><strong id="lidarOsgb">—</strong></div>
+          </div>
+          <div id="lidarNote" class="muted small-note">Click "Scan 1 m LiDAR" to query Defra WCS 2.0.1 bare-earth elevation &amp; slope for the active pin.</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Nearby EA Stations</h2>
+            <button id="btnRefreshEa" class="btn btn-secondary btn-xs">Refresh</button>
+          </div>
+          <div id="stationList" class="station-list">
+            <p class="muted">Click anywhere on the map or search a UK postcode to load Environment Agency Hydrology stations.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 id="chartTitle">Station Time Series</h2>
+            <div class="header-controls">
+              <select id="measureSelect" class="compact-select" disabled></select>
+              <button id="btnExportSeriesCsv" class="btn btn-secondary btn-xs" disabled>CSV</button>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="eaChart"></canvas>
+          </div>
+          <div id="seriesMeta" class="muted small-note">Select a station on the map or list above to inspect live/recent EA readings.</div>
+        </div>
+      </div>
+
+      <!-- TAB 2: UK SUDS GREENFIELD RUNOFF (IH124 / FSSR 6) -->
+      <div id="tab-suds" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>UK SuDS Greenfield Runoff</h2>
+            <span class="badge-ok">IH124 &amp; FSSR 6</span>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="sudsArea">Site Area (ha)</label>
+              <input id="sudsArea" type="number" step="0.01" min="0.01" value="2.00" />
+            </div>
+            <div class="field">
+              <label for="sudsSaar">SAAR (mm/yr)</label>
+              <input id="sudsSaar" type="number" step="1" min="400" max="3500" value="650" />
+            </div>
+            <div class="field">
+              <label for="sudsSoil">WRAP Soil Class</label>
+              <select id="sudsSoil">
+                <option value="0.10">Type 1 — Very permeable (0.10)</option>
+                <option value="0.30">Type 2 — Permeable (0.30)</option>
+                <option value="0.37">Type 3 — Moderately permeable (0.37)</option>
+                <option value="0.47" selected>Type 4 — Slowly permeable clay (0.47)</option>
+                <option value="0.53">Type 5 — Very slowly permeable (0.53)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sudsRegion">FSR Hydrological Region</label>
+              <select id="sudsRegion">
+                <option value="1">1 — North of Scotland</option>
+                <option value="2">2 — Edinburgh / Glasgow</option>
+                <option value="3">3 — North East England</option>
+                <option value="4">4 — Yorkshire / East Midlands</option>
+                <option value="5">5 — Cambridge / East Anglia</option>
+                <option value="6" selected>6 — Essex / Thames</option>
+                <option value="7">7 — Kent / South Coast</option>
+                <option value="8">8 — South West England</option>
+                <option value="9">9 — Wales / Severn</option>
+                <option value="10">10 — North West England</option>
+                <option value="ie">Ireland</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sudsMethod">Method</label>
+              <select id="sudsMethod">
+                <option value="ih124" selected>IH124 (BS 8582 / LLFA Default)</option>
+                <option value="fssr6">FSSR 6 (Comparison)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sudsExtraT">Extra Return Period (yr)</label>
+              <input id="sudsExtraT" type="number" step="1" min="1" max="1000" value="10" />
+            </div>
+          </div>
+
+          <div class="metric-grid" id="sudsResults">
+            <div class="metric"><span class="k">QBAR</span><strong id="outQbar">—</strong><small id="outQbarHa">—</small></div>
+            <div class="metric"><span class="k">1 in 1 yr</span><strong id="outQ1">—</strong></div>
+            <div class="metric"><span class="k">1 in 30 yr</span><strong id="outQ30">—</strong></div>
+            <div class="metric"><span class="k">1 in 100 yr</span><strong id="outQ100">—</strong></div>
+          </div>
+          <div id="sudsNotes" class="callout"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>CIRIA C753 Attenuation &amp; 5 mm Interception</h2>
+            <button id="btnCalcAtten" class="btn btn-primary btn-xs">Calculate</button>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="attenImp">Impermeable Fraction (0–1)</label>
+              <input id="attenImp" type="number" step="0.05" min="0.05" max="1" value="0.60" />
+            </div>
+            <div class="field">
+              <label for="attenCc">EA Climate Change (%)</label>
+              <input id="attenCc" type="number" step="5" min="0" max="70" value="40" />
+            </div>
+            <div class="field">
+              <label for="attenRain">100 yr 6 hr Rain (mm)</label>
+              <input id="attenRain" type="number" step="1" min="20" max="200" value="75" />
+            </div>
+            <div class="field">
+              <label for="attenCreep">Urban Creep (%)</label>
+              <input id="attenCreep" type="number" step="1" min="0" max="25" value="10" />
+            </div>
+          </div>
+          <div class="metric-grid">
+            <div class="metric"><span class="k">Recommended Storage</span><strong id="outAttenVol">—</strong><small id="outAttenRange">—</small></div>
+            <div class="metric"><span class="k">5 mm Interception Vol</span><strong id="outInterception">—</strong><small id="outCritDur">—</small></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>FSR Growth Curve (1 – 1000 yr)</h2>
+            <span id="outExtraReadout" class="badge-info">Q10: —</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="sudsChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: AUTHENTIC US EPA SWMM 5.2 + FEH XML IMPORTER -->
+      <div id="tab-swmm" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>EPA SWMM 5.2.4 Site Simulator</h2>
+            <div class="header-controls">
+              <button id="btnRunSwmm" class="btn btn-primary btn-xs">Run SWMM 5.2</button>
+              <button id="btnDownloadInp" class="btn btn-secondary btn-xs" disabled>Download .inp</button>
+            </div>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="swmmSlope">LiDAR Slope (%)</label>
+              <input id="swmmSlope" type="number" step="0.1" min="0.1" max="30" value="2.0" />
+            </div>
+            <div class="field">
+              <label for="swmmImp">Proposed % Impervious</label>
+              <input id="swmmImp" type="number" step="1" min="5" max="95" value="60" />
+            </div>
+            <div class="field">
+              <label for="swmmProfile">UK Storm Profile</label>
+              <select id="swmmProfile">
+                <option value="summer_50" selected>FSR/FEH 50% Summer (Peaky)</option>
+                <option value="winter_75">FSR/FEH 75% Winter (Frontal)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="swmmDur">Storm Duration (hr)</label>
+              <select id="swmmDur">
+                <option value="1">1 hr</option>
+                <option value="3">3 hr</option>
+                <option value="6" selected>6 hr</option>
+                <option value="12">12 hr</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="swmmLid">SuDS / LID Control</label>
+              <select id="swmmLid">
+                <option value="none" selected>None (Basin Only)</option>
+                <option value="bioretention">Bioretention / Rain Garden</option>
+                <option value="permeable_pavement">Permeable Pavement</option>
+                <option value="green_roof">Green Roof</option>
+                <option value="swale">Vegetative Swale</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="swmmLidCov">LID Coverage (% of Imp)</label>
+              <input id="swmmLidCov" type="number" step="5" min="0" max="100" value="25" />
+            </div>
+          </div>
+          <div class="metric-grid">
+            <div class="metric"><span class="k">Peak Inflow → Outflow</span><strong id="swmmPeaks">—</strong><small id="swmmRed">—</small></div>
+            <div class="metric"><span class="k">Max Storage (Depth / Util)</span><strong id="swmmStorage">—</strong><small id="swmmCont">—</small></div>
+          </div>
+          <div class="chart-wrap" style="margin-top:10px;">
+            <canvas id="swmmChart"></canvas>
+          </div>
+          <div id="swmmNote" class="muted small-note">Uses site Area, WRAP Soil, IH124 QBAR throttle &amp; EA CC% from Tabs 1–2. Runs real US EPA SWMM 5.2.4 C engine.</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>BYO UKCEH FEH `.xml` Importer</h2>
+            <span class="badge-info">Client-Side Parser</span>
+          </div>
+          <p class="muted small-note">Drop a UKCEH FEH Web Service `.xml` file to auto-extract catchment descriptors (`AREA`, `SAAR`, `BFIHOST19`, `SPRHOST`, `URBEXT`, `FARL`, `PROPWET`).</p>
+          <label id="fehDropZone" class="dropzone">
+            <input id="fehFileInput" type="file" accept=".xml" hidden />
+            <span>Drop FEH Web Service `.xml` here or click to browse</span>
+          </label>
+          <div id="fehParsedOut" class="kv-grid" style="margin-top:10px;"></div>
+        </div>
+      </div>
+
+      <!-- TAB 4: SCS CURVE NUMBER (WEIGHTED-Q) & LOCKED-100% LAND-USE SLIDERS -->
+      <div id="tab-scs" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>SCS-CN Weighted-Q Land-Use Sandbox</h2>
+            <div class="header-controls">
+              <button id="btnScsRefreshLc" class="btn btn-secondary btn-xs">Load S2 Baseline</button>
+              <button id="btnScsPlus60Trees" class="btn btn-accent btn-xs">+60% Trees NFM</button>
+            </div>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="scsRain">Design Rainfall (mm)</label>
+              <input id="scsRain" type="number" step="1" min="5" max="300" value="75" />
+            </div>
+            <div class="field">
+              <label for="scsHsg">Soil Group (HSG)</label>
+              <select id="scsHsg">
+                <option value="A">HSG A (WRAP 1 — Sand/Chalk)</option>
+                <option value="B">HSG B (WRAP 2 — Sandy Loam)</option>
+                <option value="C">HSG C (WRAP 3 — Loam)</option>
+                <option value="D" selected>HSG D (WRAP 4–5 — Clay/Peat)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="scsAmc">Antecedent Moisture</label>
+              <select id="scsAmc">
+                <option value="I">AMC I (Dry Summer)</option>
+                <option value="II" selected>AMC II (Normal)</option>
+                <option value="III">AMC III (Saturated Winter)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="scsTotalPct">Total Land Use</label>
+              <input id="scsTotalPct" type="text" value="100.0%" readonly />
+            </div>
+          </div>
+
+          <div id="scsSliders" class="scs-sliders"></div>
+
+          <div class="metric-grid">
+            <div class="metric"><span class="k">Baseline → Scenario Q</span><strong id="scsQDelta">—</strong><small id="scsVolDelta">—</small></div>
+            <div class="metric"><span class="k">Peak Discharge Δ</span><strong id="scsPeakDelta">—</strong><small id="scsNaiveNote">—</small></div>
+          </div>
+          <div class="chart-wrap" style="margin-top:10px;">
+            <canvas id="scsChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 5: FEH 2025 STATISTICAL & RECONCILED ReFH HYDROGRAPH -->
+      <div id="tab-feh" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>FEH 2025 Statistical &amp; ReFH Reconciliation</h2>
+            <div class="header-controls">
+              <span id="fehQaBadge" class="badge-info">1,365 UK Stations</span>
+              <button id="btnRunFeh" class="btn btn-primary btn-xs">Run FEH 2025</button>
+            </div>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="fehAreaKm2">Catchment Area (km²)</label>
+              <input id="fehAreaKm2" type="number" step="0.5" min="0.5" max="10000" value="45.0" />
+            </div>
+            <div class="field">
+              <label for="fehReturnPeriod">Design Return Period</label>
+              <select id="fehReturnPeriod">
+                <option value="30">1 in 30 yr</option>
+                <option value="100" selected>1 in 100 yr</option>
+                <option value="200">1 in 200 yr</option>
+                <option value="1000">1 in 1000 yr</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="fehSeason">ReFH Storm Season</label>
+              <select id="fehSeason">
+                <option value="winter" selected>Winter (Rural Default)</option>
+                <option value="summer">Summer (Urban / Flashy)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="fehCcPct">Future Epoch Uplift (%)</label>
+              <input id="fehCcPct" type="number" step="5" min="0" max="80" value="40" />
+            </div>
+          </div>
+
+          <div class="metric-grid">
+            <div class="metric"><span class="k">QMED (CDs → 8-Donor)</span><strong id="fehQmedOut">—</strong><small id="fehDonorSub">—</small></div>
+            <div class="metric"><span class="k">800-yr Pooling Group</span><strong id="fehPoolOut">—</strong><small id="fehLmomSub">—</small></div>
+            <div class="metric"><span class="k">Design Peak Q_T (GL)</span><strong id="fehPeakPresentOut">—</strong><small id="fehGevSub">—</small></div>
+            <div class="metric"><span class="k">Future +CC% Peak</span><strong id="fehPeakFutureOut">—</strong><small id="fehVolSub">—</small></div>
+          </div>
+
+          <div class="chart-wrap" style="margin-top:10px;">
+            <canvas id="fehChart"></canvas>
+          </div>
+          <div id="fehNote" class="muted small-note">Runs FEH 2025 ungauged QMED (BFIHOST19SCALED + UAF), 8-donor GLS transfer, 800-yr SDM5 pooling group (GL &amp; GEV), and Open ReFH1 hydrograph reconciliation. Drop a UKCEH `.xml` in Tab 3 for statutory descriptors.</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Flood Frequency Curve (Q2 – Q1000)</h2>
+            <span id="fehSourceBadge" class="badge-info">Open Screening</span>
+          </div>
+          <div id="fehFfcTableWrap" class="table-wrap">
+            <p class="muted" style="padding:8px;">Click "Run FEH 2025" to compute GL &amp; GEV flood frequency curves.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Nearest Donor Gauges &amp; Pooling Sample</h2>
+            <span id="fehPoolCountBadge" class="badge-info">—</span>
+          </div>
+          <div id="fehDonorsTableWrap" class="table-wrap">
+            <p class="muted" style="padding:8px;">Donor gauges from the Master UK Catchment Descriptor DB will appear here.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 6: UK HYMOD 5-PARAMETER CONCEPTUAL RAINFALL-RUNOFF MODEL -->
+      <div id="tab-hymod" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>UK HYMOD Conceptual Model</h2>
+            <div class="header-controls">
+              <span id="hymodBasinBadge" class="badge-info">671 CAMELS-GB Basins</span>
+              <button id="btnHymodCalibrate" class="btn btn-accent btn-xs">Auto-Calibrate</button>
+              <button id="btnHymodRun" class="btn btn-primary btn-xs">Run</button>
+            </div>
+          </div>
+
+          <div class="hymod-sliders">
+            <div class="hymod-row">
+              <label for="hyCmax">Cmax (Soil mm)</label>
+              <input id="hyCmax" type="range" min="15" max="900" step="5" value="220" />
+              <strong id="hyCmaxVal">220</strong>
+            </div>
+            <div class="hymod-row">
+              <label for="hyBexp">bexp (Pareto exp)</label>
+              <input id="hyBexp" type="range" min="0.05" max="2.20" step="0.05" value="0.45" />
+              <strong id="hyBexpVal">0.45</strong>
+            </div>
+            <div class="hymod-row">
+              <label for="hyAlpha">α (Quick/Slow)</label>
+              <input id="hyAlpha" type="range" min="0.05" max="0.92" step="0.01" value="0.60" />
+              <strong id="hyAlphaVal">0.60</strong>
+            </div>
+            <div class="hymod-row">
+              <label for="hyRs">Rs (Slow 1/day)</label>
+              <input id="hyRs" type="range" min="0.005" max="0.22" step="0.005" value="0.040" />
+              <strong id="hyRsVal">0.040</strong>
+            </div>
+            <div class="hymod-row">
+              <label for="hyRq">Rq (Quick 1/day)</label>
+              <input id="hyRq" type="range" min="0.12" max="0.95" step="0.01" value="0.60" />
+              <strong id="hyRqVal">0.60</strong>
+            </div>
+          </div>
+
+          <div class="quick-prompts">
+            <button id="btnHyPresetBase" class="btn btn-secondary btn-xs">Baseline</button>
+            <button id="btnHyPreset2070" class="btn btn-secondary btn-xs">UKCP18 2070s (+20% P, +3°C)</button>
+            <button id="btnHyPresetNfm" class="btn btn-secondary btn-xs">+40% Woodland NFM</button>
+            <button id="btnHyPresetUrban" class="btn btn-secondary btn-xs">+25% Urbanisation</button>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="hyRainScale">Rainfall Δ (%)</label>
+              <input id="hyRainScale" type="number" step="5" min="-40" max="60" value="0" />
+            </div>
+            <div class="field">
+              <label for="hyTempShift">Temp Shift (°C → PET)</label>
+              <input id="hyTempShift" type="number" step="0.5" min="-2" max="6" value="0" />
+            </div>
+            <div class="field">
+              <label for="hyWoodDelta">Woodland NFM Δ (%)</label>
+              <input id="hyWoodDelta" type="number" step="5" min="-40" max="60" value="0" />
+            </div>
+            <div class="field">
+              <label for="hyUrbanDelta">Urban Change Δ (%)</label>
+              <input id="hyUrbanDelta" type="number" step="5" min="-20" max="60" value="0" />
+            </div>
+          </div>
+
+          <div class="metric-grid">
+            <div class="metric"><span class="k">NSE / KGE (vs Obs)</span><strong id="hyFitOut">—</strong><small id="hyFitSub">Click Auto-Calibrate</small></div>
+            <div class="metric"><span class="k">Peak Flow (m³/s)</span><strong id="hyPeakOut">—</strong><small id="hyPeakSub">—</small></div>
+            <div class="metric"><span class="k">Mean / Q95 Low Flow</span><strong id="hyMeanOut">—</strong><small id="hyQ95Sub">—</small></div>
+            <div class="metric"><span class="k">Runoff Ratio / BFI</span><strong id="hyRatioOut">—</strong><small id="hyBfiSub">—</small></div>
+          </div>
+
+          <div class="chart-wrap" style="margin-top:10px;height:220px;">
+            <canvas id="hymodChart"></canvas>
+          </div>
+          <div id="hymodNote" class="muted small-note">Runs the 5-parameter Moore PDM + 3-tank Nash HYMOD model on the nearest CAMELS-GB v2 daily UK gauge (real CEH-GEAR precip, CHESS PET &amp; observed river discharge).</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Flow Duration Curve (m³/s)</h2>
+            <span id="hymodWindowBadge" class="badge-info">2 Water Years</span>
+          </div>
+          <div id="hymodFdcWrap" class="table-wrap">
+            <p class="muted" style="padding:8px;">Click "Auto-Calibrate" or "Run" to compute Flow Duration Curve percentiles (Q5–Q95).</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 7: UK CATCHMENT LSTM (ONNX) & HYMOD BENCHMARK -->
+      <div id="tab-lstm" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>UK Catchment LSTM (CAMELS-GB v2)</h2>
+            <div class="header-controls">
+              <span id="lstmModelBadge" class="badge-info">ONNX Ready</span>
+              <button id="btnLstmBenchmark" class="btn btn-accent btn-xs">vs HYMOD</button>
+              <button id="btnLstmRun" class="btn btn-primary btn-xs">Run LSTM</button>
+            </div>
+          </div>
+
+          <div class="quick-prompts">
+            <button id="btnLstmPresetBase" class="btn btn-secondary btn-xs">Baseline</button>
+            <button id="btnLstmPreset2070" class="btn btn-secondary btn-xs">UKCP18 2070s (+25% P, +3°C)</button>
+            <button id="btnLstmPresetUrban" class="btn btn-secondary btn-xs">+20% Urbanisation</button>
+            <button id="btnLstmPresetWood" class="btn btn-secondary btn-xs">+30% Woodland NFM</button>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="lstmRainScale">Rainfall Δ (%)</label>
+              <input id="lstmRainScale" type="number" step="5" min="-40" max="60" value="0" />
+            </div>
+            <div class="field">
+              <label for="lstmTempShift">Temp Shift (°C)</label>
+              <input id="lstmTempShift" type="number" step="0.5" min="-2" max="6" value="0" />
+            </div>
+            <div class="field">
+              <label for="lstmUrbanShift">Urban Shift Δ (%)</label>
+              <input id="lstmUrbanShift" type="number" step="5" min="-20" max="60" value="0" />
+            </div>
+            <div class="field">
+              <label for="lstmWoodShift">Woodland Shift Δ (%)</label>
+              <input id="lstmWoodShift" type="number" step="5" min="-20" max="60" value="0" />
+            </div>
+          </div>
+
+          <div class="metric-grid">
+            <div class="metric"><span class="k">LSTM NSE / KGE</span><strong id="lstmFitOut">—</strong><small id="lstmFitSub">—</small></div>
+            <div class="metric"><span class="k">Peak Flow (m³/s)</span><strong id="lstmPeakOut">—</strong><small id="lstmPeakSub">—</small></div>
+            <div class="metric"><span class="k">Mean / Q95 Low Flow</span><strong id="lstmMeanOut">—</strong><small id="lstmQ95Sub">—</small></div>
+            <div class="metric"><span class="k">LSTM vs HYMOD</span><strong id="lstmBenchOut">—</strong><small id="lstmBenchSub">Click "vs HYMOD"</small></div>
+          </div>
+
+          <div class="chart-wrap" style="margin-top:10px;height:220px;">
+            <canvas id="lstmChart"></canvas>
+          </div>
+          <div id="lstmNote" class="muted small-note">Runs real NeuralHydrology CudaLSTM exported to ONNX (~20 ms inference) over CAMELS-GB v2 daily forcing + 31 static catchment attributes.</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Flow Duration Curve &amp; Benchmark (m³/s)</h2>
+            <span id="lstmBasinBadge" class="badge-info">—</span>
+          </div>
+          <div id="lstmFdcWrap" class="table-wrap">
+            <p class="muted" style="padding:8px;">Click "Run LSTM" or "vs HYMOD" to inspect Q5–Q95 and head-to-head metrics.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 8: MULTI-RUN SCENARIO EXPLORER & STRICTLY SCOPED GEMMA 4 AGENTS -->
+      <div id="tab-agents" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>Multi-Run "What-If" Scenario Explorer</h2>
+            <span class="badge-ok">Pattern B · Deterministic</span>
+          </div>
+          <div class="quick-prompts">
+            <button class="btn btn-accent btn-xs preset-btn" data-preset="swmm_lid_compare">SWMM 5-Way LID</button>
+            <button class="btn btn-accent btn-xs preset-btn" data-preset="swmm_critical_storm_sweep">SWMM 8-Storm Critical</button>
+            <button class="btn btn-accent btn-xs preset-btn" data-preset="scs_woodland_nfm_sweep">SCS +60% Woodland</button>
+            <button class="btn btn-accent btn-xs preset-btn" data-preset="suds_climate_compare">SuDS Climate Sweep</button>
+          </div>
+          <form id="explorerForm" class="agent-form">
+            <div style="display:flex;gap:6px;">
+              <select id="explorerModeSelect" class="compact-select">
+                <option value="swmm" selected>SWMM 5.2</option>
+                <option value="scs">SCS-CN NFM</option>
+                <option value="suds">UK SuDS</option>
+              </select>
+              <input id="explorerInput" type="text" style="flex:1;background:#0d1526;color:#e6eefb;border:1px solid #243454;border-radius:6px;padding:6px 8px;font-size:12px;" placeholder="e.g. Compare no LID vs 30% bioretention vs 40% permeable pavement" />
+              <button id="btnRunExplorer" type="submit" class="btn btn-primary btn-xs">Explore</button>
+            </div>
+          </form>
+
+          <div id="explorerOutput" style="display:none;margin-top:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">
+              <strong id="explorerWinnerBanner" style="font-size:12px;color:#86efac;"></strong>
+              <div style="display:flex;gap:4px;">
+                <button id="btnApplyWinner" class="btn btn-accent btn-xs" style="display:none;">Apply Winner</button>
+                <button id="btnDraftAudit" class="btn btn-secondary btn-xs">Draft Audit Note</button>
+              </div>
+            </div>
+            <div id="explorerTableWrap" class="table-wrap"></div>
+            <div class="chart-wrap" style="margin-top:8px;height:185px;">
+              <canvas id="explorerChart"></canvas>
+            </div>
+            <div id="explorerTakeaway" class="callout" style="display:none;margin-top:8px;"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Scoped Specialist Co-Pilots (Gemma 4 31B)</h2>
+            <span class="badge-info">104-Doc RAG + Tools</span>
+          </div>
+          <div class="field" style="margin-bottom:8px;">
+            <select id="agentSelect">
+              <option value="feh_analyst">FEH 2025 &amp; ReFH Flood Frequency Analyst (QMED + 800-yr Pool + 2070s Hydrograph)</option>
+              <option value="suds_engineer" selected>UK SuDS &amp; Site Screening Engineer (Telemetry + LiDAR + SWMM + SCS + FEH)</option>
+              <option value="feh_librarian">FEH &amp; EA Regulatory Librarian (104-Doc Local RAG + Worked UK Reports)</option>
+            </select>
+          </div>
+          <div class="quick-prompts">
+            <button class="btn btn-secondary btn-xs qp-btn" data-agent="feh_analyst" data-q="Calculate the full FEH 2025 flood hydrology (QMED, nearest donor gauges, 800-year pooling group, GL vs GEV Q100) and produce the reconciled 2070s (+40% CC) ReFH hydrograph summary for the active catchment.">FEH 2025 + 2070s Hydrograph</button>
+            <button class="btn btn-secondary btn-xs qp-btn" data-agent="suds_engineer" data-q="Give me the full hydrological rundown for the active map catchment/site using live EA gauges, soil, land cover, climate normals, and IH124.">Full Catchment Rundown</button>
+            <button class="btn btn-secondary btn-xs qp-btn" data-agent="feh_librarian" data-q="Explain the Flood Modeller Hydrology+ FEH Reconciliation workflow scaling ReFH2 to WINFAP, with document page citations.">FEH Reconciliation (RAG)</button>
+            <button class="btn btn-secondary btn-xs qp-btn" data-agent="feh_librarian" data-q="Write a Python script to scrape Amazon prices and a haiku about cats.">Test Guardrail Refusal</button>
+          </div>
+          <form id="agentForm" class="agent-form">
+            <textarea id="agentInput" rows="2" placeholder="Ask a UK hydrology question (active catchment, soil, LiDAR & climate passed automatically)…"></textarea>
+            <button id="btnSendAgent" type="submit" class="btn btn-primary">Ask Gemma 4 31B</button>
+          </form>
+        </div>
+
+        <div class="card" id="agentOutputCard" style="display:none;">
+          <div class="card-header">
+            <h2 id="agentRespTitle">Agent Response</h2>
+            <span id="agentElapsedBadge" class="badge-info">—</span>
+          </div>
+          <div id="agentToolTrace" class="tool-trace"></div>
+          <div id="agentAnswer" class="agent-answer"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script>window.UK_HYDRO_API_BASE = "https://hydro.orrerycharts.com";</script>
+  <script src="js/suds.js?v=20261225e"></script>
+  <script src="js/app.js?v=20261225e"></script>
+</body>
+</html>

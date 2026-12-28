@@ -17,12 +17,13 @@
         <span class="logo-tag">GCP AI, LoRA/RAG &amp; Geospatial Demos</span>
       </div>
       <nav class="nav-links">
-        <a href="#gcp-obs-demo">01 GCP Agent Ops</a>
-        <a href="#loracle-demo">02 LoRAcle Studio</a>
-        <a href="#uk-lstm-demo">03 UK LSTM</a>
-        <a href="#scs-demo">04 SCS Runoff</a>
-        <a href="#debris-flow">05 Debris Flow</a>
-        <a href="#peatland">06 Peatland OPTRAM</a>
+        <a href="#uk-hydro-workbench">01 UK Hydro Workbench</a>
+        <a href="#gcp-obs-demo">02 GCP Agent Ops</a>
+        <a href="#loracle-demo">03 LoRAcle Studio</a>
+        <a href="#uk-lstm-demo">04 UK LSTM</a>
+        <a href="#scs-demo">05 SCS Runoff</a>
+        <a href="#debris-flow">06 Debris Flow</a>
+        <a href="#peatland">07 Peatland OPTRAM</a>
       </nav>
     </div>
   </header>
@@ -38,25 +39,77 @@
         NeuralHydrology LSTM (ONNX Web), NRCS TR-55/NEH-630, Debris-Flow Hazard Modeling, and Sentinel-2 OPTRAM.
       </p>
       <div class="hero-metrics">
-        <div class="metric-pill"><strong>6</strong> Interactive Case Studies</div>
-        <div class="metric-pill"><strong>5</strong> Live Interactive Web Models</div>
-        <div class="metric-pill"><strong>200</strong> UK Catchments (ONNX LSTM)</div>
+        <div class="metric-pill"><strong>7</strong> Interactive Case Studies</div>
+        <div class="metric-pill"><strong>6</strong> Live Interactive Web Models</div>
+        <div class="metric-pill"><strong>671</strong> UK Catchments (ONNX LSTM)</div>
       </div>
     </div>
   </section>
 
   <main class="container showcase-list">
-    <!-- 01: GCP AGENT OBSERVABILITY STUDIO -->
+    <!-- 01: UK HYDROLOGY & SUDS WORKBENCH -->
+    <article id="uk-hydro-workbench" class="project-card">
+      <a class="card-media" href="demos/uk-hydro-workbench/index.html" aria-label="Launch UK Hydrology &amp; SuDS Workbench">
+        <img src="assets/previews/uk_hydro_workbench_preview.svg" alt="UK Hydrology &amp; SuDS Workbench — Live EA Catchments, 1m LiDAR, FEH 2025, SWMM 5.2, HYMOD, 671-Basin LSTM &amp; AI Lab" loading="eager" />
+        <div class="media-overlay">
+          <span class="play-pill">▶ Launch Live 8-Tab UK Hydrology Workbench</span>
+        </div>
+        <span class="card-badge badge-live">LIVE FULL-STACK DEMO</span>
+      </a>
+      <div class="card-body">
+        <div class="card-index">01 / UK HYDROLOGY, DRAINAGE &amp; AI WORKBENCH</div>
+        <h2>UK Hydrology &amp; SuDS Workbench</h2>
+        <p class="card-subtitle">Click any UK catchment to load live Environment Agency gauges, 1 m LiDAR, soils, climate projections, and run 6 deterministic + ML models.</p>
+        <div class="flow-path-box">
+          <strong>Flow path</strong>
+          Catchment isolate → Live EA / LiDAR / Soil / Met Office → SuDS / SWMM 5.2 / SCS / FEH 2025 / HYMOD / 671-Basin LSTM → AI Lab (104-doc RAG)
+        </div>
+        <div>
+          <span class="card-subhead">Explore the demo</span>
+          <table class="demo-sections-table">
+            <thead>
+              <tr><th>Section</th><th>Impact line</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>1. Site &amp; Catchments</td><td>Wall-to-wall EA WFD polygons with click-to-isolate, 1 m LiDAR, BGS soil, and UKCP18 climate normals.</td></tr>
+              <tr><td>2–4. SuDS, SWMM &amp; SCS</td><td>IH124/FSSR 6 greenfield runoff, real US EPA SWMM 5.2.4 C engine, and Weighted-Q SCS-CN land-use sliders.</td></tr>
+              <tr><td>5. FEH 2025 &amp; ReFH</td><td>1,365-station Master UK CD DB, 8-donor GLS, 800-yr pooling group, and reconciled 2070s hydrographs.</td></tr>
+              <tr><td>6–7. HYMOD &amp; LSTM</td><td>Auto-calibrated 5-parameter HYMOD head-to-head with the 671-basin ONNX UK LSTM (median NSE 0.873).</td></tr>
+              <tr><td>8. AI Lab &amp; RAG</td><td>Multi-run Scenario Explorer + 3 scoped agents over 104 UK docs (M3 Max → DeepSeek → Gemini failover).</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <span class="card-subhead">Built with</span>
+          <div class="tech-tags">
+            <span>FEH 2025</span>
+            <span>EPA SWMM 5.2</span>
+            <span>HYMOD</span>
+            <span>671-Basin ONNX LSTM</span>
+            <span>ChromaDB RAG</span>
+            <span>EA / Defra / BGS / Met Office</span>
+            <span>Leaflet</span>
+            <span>Chart.js</span>
+          </div>
+        </div>
+        <div class="card-summary-line">1,365 UK stations · 671-basin LSTM (NSE 0.873) · 104-doc RAG (15,818 chunks) · live API backend</div>
+        <div class="card-actions">
+          <a class="btn btn-primary" href="demos/uk-hydro-workbench/index.html">Launch the UK workbench →</a>
+        </div>
+      </div>
+    </article>
+
+    <!-- 02: GCP AGENT OBSERVABILITY STUDIO -->
     <article id="gcp-obs-demo" class="project-card">
       <a class="card-media" href="demos/gcp-observability/index.html" aria-label="Launch GCP Agent Observability Studio Interactive Blueprint Demo">
-        <img src="assets/previews/gcp_observability_preview.svg" alt="GCP Agent Observability Studio — OpenTelemetry GenAI, Cloud Trace, GCS, Model Armor/DLP, GMP &amp; BigQuery" loading="eager" />
+        <img src="assets/previews/gcp_observability_preview.svg" alt="GCP Agent Observability Studio — OpenTelemetry GenAI, Cloud Trace, GCS, Model Armor/DLP, GMP &amp; BigQuery" loading="lazy" />
         <div class="media-overlay">
           <span class="play-pill">▶ Launch Interactive GCP Blueprint Demo</span>
         </div>
         <span class="card-badge badge-live">LIVE GCP OTEL DEMO</span>
       </a>
       <div class="card-body">
-        <div class="card-index">01 / GOOGLE CLOUD AI AGENT OBSERVABILITY</div>
+        <div class="card-index">02 / GOOGLE CLOUD AI AGENT OBSERVABILITY</div>
         <h2>GCP Agent Observability Studio</h2>
         <p class="card-subtitle">See what the agents are doing, what their costs are, and how accurate they are.</p>
         <div class="flow-path-box">
@@ -101,7 +154,7 @@
       </div>
     </article>
 
-    <!-- 02: LoRAcle STUDIO DEMO -->
+    <!-- 03: LoRAcle STUDIO DEMO -->
     <article id="loracle-demo" class="project-card">
       <a class="card-media" href="demos/loracle/index.html" aria-label="Launch LoRAcle Studio Interactive Hybrid RAG and LoRA Demo">
         <img src="assets/previews/loracle_preview.svg" alt="LoRAcle Studio — Full-Text & Vector RAG, Smart Ingestion & Local LoRA Fine-Tuning" loading="lazy" />
@@ -111,7 +164,7 @@
         <span class="card-badge badge-live">LIVE RAG + LoRA DEMO</span>
       </a>
       <div class="card-body">
-        <div class="card-index">02 / HYBRID FULL-TEXT &amp; VECTOR RAG + LoRA</div>
+        <div class="card-index">03 / HYBRID FULL-TEXT &amp; VECTOR RAG + LoRA</div>
         <h2>LoRAcle Studio</h2>
         <p class="card-subtitle">Search your own documents, see where answers come from and train a local model on your own texts.</p>
         <div class="flow-path-box">
@@ -153,7 +206,7 @@
       </div>
     </article>
 
-    <!-- 03: UK NEURALHYDROLOGY LSTM DEMO -->
+    <!-- 04: UK NEURALHYDROLOGY LSTM DEMO -->
     <article id="uk-lstm-demo" class="project-card">
       <a class="card-media" href="demos/uk-lstm/index.html" aria-label="Launch UK Catchment LSTM Rainfall-Runoff Simulator">
         <img src="assets/previews/uk_lstm_preview.png" alt="UK Catchment LSTM Rainfall-Runoff Simulator with ONNX Live Scenario and WFD Overlay" loading="lazy" />
@@ -163,7 +216,7 @@
         <span class="card-badge badge-live">LIVE ONNX AI DEMO</span>
       </a>
       <div class="card-body">
-        <div class="card-index">03 / UK DEEP LEARNING HYDROLOGY</div>
+        <div class="card-index">04 / UK DEEP LEARNING HYDROLOGY</div>
         <h2>UK River Flow Simulator</h2>
         <p class="card-subtitle">Choose a catchment then change the weather / land use to see how river flow responds.</p>
         <div class="flow-path-box">
@@ -204,7 +257,7 @@
       </div>
     </article>
 
-    <!-- 04: NRCS SCS CURVE NUMBER DEMO -->
+    <!-- 05: NRCS SCS CURVE NUMBER DEMO -->
     <article id="scs-demo" class="project-card">
       <a class="card-media" href="demos/scs/index.html" aria-label="Launch NRCS SCS Curve Number Interactive Demo">
         <img src="assets/previews/scs_preview.png" alt="NRCS SCS Weighted-Q Hydrograph and CN Change Map" loading="lazy" />
@@ -214,7 +267,7 @@
         <span class="card-badge badge-live">LIVE INTERACTIVE DEMO</span>
       </a>
       <div class="card-body">
-        <div class="card-index">04 / LAND-USE CHANGE HYDROLOGY</div>
+        <div class="card-index">05 / LAND-USE CHANGE HYDROLOGY</div>
         <h2>Land-Use Change Runoff Simulator</h2>
         <p class="card-subtitle">Change the land cover and see how much more water reaches the river.</p>
         <div class="flow-path-box">
@@ -252,7 +305,7 @@
       </div>
     </article>
 
-    <!-- 05: DEBRIS FLOW DEMO -->
+    <!-- 06: DEBRIS FLOW DEMO -->
     <article id="debris-flow" class="project-card">
       <a class="card-media" href="debris-flow.html" aria-label="Launch Dungeness Post-Fire Debris Flow Dashboard">
         <img src="assets/previews/debris_flow_preview.png" alt="Dungeness Post-Fire Debris Flow Hazard Map" loading="lazy" />
@@ -262,7 +315,7 @@
         <span class="card-badge badge-live">LIVE INTERACTIVE DEMO</span>
       </a>
       <div class="card-body">
-        <div class="card-index">05 / POST-FIRE GEOMORPHIC HAZARDS</div>
+        <div class="card-index">06 / POST-FIRE GEOMORPHIC HAZARDS</div>
         <h2>Post-Fire Debris Flow Hazard Map</h2>
         <p class="card-subtitle">See where heavy rain could trigger debris flows after a wildfire.</p>
         <div class="flow-path-box">
@@ -299,7 +352,7 @@
       </div>
     </article>
 
-    <!-- 06: PEATLAND RESTORATION PICTURES -->
+    <!-- 07: PEATLAND RESTORATION PICTURES -->
     <article id="peatland" class="project-card">
       <a class="card-media" href="peatland.html" aria-label="Explore Peatland Restoration OPTRAM Image Gallery">
         <img src="assets/peatland/thumbs/04_soil_moisture_change_map.jpg" alt="Peatland Restoration OPTRAM Soil Moisture Change Map" loading="lazy" />
@@ -309,7 +362,7 @@
         <span class="card-badge badge-gallery">STATIC IMAGE GALLERY</span>
       </a>
       <div class="card-body">
-        <div class="card-index">06 / SATELLITE WETLAND MONITORING</div>
+        <div class="card-index">07 / SATELLITE WETLAND MONITORING</div>
         <h2>Peatland Soil Moisture Monitoring</h2>
         <p class="card-subtitle">Satellite images show how peatland moisture changes during restoration.</p>
         <div class="flow-path-box">
