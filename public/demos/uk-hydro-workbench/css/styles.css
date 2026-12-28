@@ -179,6 +179,99 @@ html, body {
 .module-tabs-7 .tab-btn { font-size: 10.5px; padding: 6px 2px; }
 .module-tabs-8 { grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .module-tabs-8 .tab-btn { font-size: 11px; padding: 6px 4px; }
+.module-tabs-9 { grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.module-tabs-9 .tab-btn { font-size: 10.5px; padding: 5px 4px; }
+
+/* P3: Demountable / Draggable Storm & Flood Playback Dock (emil-design-eng + gestures) */
+.playback-dock {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 210px));
+  z-index: 650;
+  background: rgba(13, 21, 38, 0.94);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 12px;
+  padding: 8px 11px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+  transition: opacity 180ms var(--ease-out), border-color 150ms var(--ease-out);
+  font-variant-numeric: tabular-nums;
+}
+.playback-dock.dock-float {
+  bottom: auto;
+  transform: none;
+  width: 390px;
+}
+.playback-dock.dock-mini {
+  left: auto;
+  right: 14px;
+  bottom: 18px;
+  transform: none;
+  width: auto;
+  padding: 6px 10px;
+  border-radius: 999px;
+}
+.playback-dock.dock-mini .dock-body { display: none; }
+.dock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.playback-dock.dock-mini .dock-header { margin-bottom: 0; }
+.dock-drag-handle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #bae6fd;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.dock-drag-handle:active { cursor: grabbing; }
+.dock-mode-seg {
+  display: inline-flex;
+  background: rgba(11, 18, 32, 0.8);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+.dock-mode-seg button {
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+}
+.dock-mode-seg button.active { background: #0284c7; color: #fff; }
+.dock-body { display: flex; flex-direction: column; gap: 6px; }
+.dock-controls { display: flex; align-items: center; gap: 7px; }
+.dock-controls input[type="range"] { flex: 1; accent-color: #38bdf8; }
+.dock-readout {
+  font-size: 10.5px;
+  color: #cbd5e1;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dock-layers { display: flex; gap: 4px; flex-wrap: wrap; }
+.hazard-bar { display: flex; height: 9px; border-radius: 999px; overflow: hidden; background: rgba(148,163,184,0.15); margin-top: 6px; }
+.hz-low { background: #38bdf8; }
+.hz-mod { background: #eab308; }
+.hz-sig { background: #f97316; }
+.hz-ext { background: #ef4444; }
 .hymod-sliders { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
 .hymod-row {
   display: grid;

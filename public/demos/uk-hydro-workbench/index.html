@@ -11,7 +11,7 @@
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
     crossorigin=""
   />
-  <link rel="stylesheet" href="css/styles.css?v=20261228a" />
+  <link rel="stylesheet" href="css/styles.css?v=20261228c" />
 </head>
 <body>
   <header class="topbar">
@@ -109,12 +109,49 @@
         <div class="legend-row"><span class="dot dot-level"></span> Water Level / Other</div>
         <div class="legend-row"><span class="dot dot-site"></span> Active Site Pin / Polygon</div>
       </div>
+
+      <!-- P3: Demountable / Draggable Storm & Flood Playback Dock -->
+      <div id="playbackDock" class="playback-dock" data-mode="bottom">
+        <div class="dock-header">
+          <div id="dockDragHandle" class="dock-drag-handle" title="Drag to reposition in Float mode">
+            <span>⋮⋮</span>
+            <span id="dockTitle">Storm &amp; Flood Playback</span>
+          </div>
+          <div class="dock-mode-seg" role="group" aria-label="Dock Mode">
+            <button type="button" data-dock-mode="bottom" class="active">Bottom</button>
+            <button type="button" data-dock-mode="float">Float</button>
+            <button type="button" data-dock-mode="mini">Mini</button>
+          </div>
+        </div>
+        <div class="dock-body">
+          <div class="dock-controls">
+            <button id="btnPlayPause" class="btn btn-primary btn-xs" type="button">▶ Play</button>
+            <select id="playSpeed" class="compact-select" style="padding:2px 5px;font-size:10.5px;">
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+            </select>
+            <input id="playScrubber" type="range" min="0" max="15" step="1" value="0" />
+            <span id="playFrameLabel" style="font-size:10.5px;min-width:52px;text-align:right;">T+0.0h</span>
+          </div>
+          <div class="dock-readout">
+            <span id="playStats">Run <strong>9. 2D Flood</strong> (or any hydrograph tab) then press Play</span>
+            <div class="dock-layers">
+              <button id="btnLayDepth" class="btn btn-secondary btn-xs active" type="button">Depth</button>
+              <button id="btnLayRain" class="btn btn-secondary btn-xs active" type="button">Storm Rain</button>
+              <button id="btnLayArrows" class="btn btn-secondary btn-xs" type="button">Velocity</button>
+              <button id="btnLayHazard" class="btn btn-secondary btn-xs" type="button">Defra Hazard</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- RIGHT: MODULAR WORKBENCH PANEL -->
     <aside class="dashboard-pane">
-      <!-- Module Switcher Tabs (8-Mode Toggle Shell — 2x4 Grid) -->
-      <nav class="module-tabs module-tabs-8" role="tablist">
+      <!-- Module Switcher Tabs (9-Mode Toggle Shell — 3x3 Grid) -->
+      <nav class="module-tabs module-tabs-9" role="tablist">
         <button class="tab-btn active" data-tab="ea">1. Site</button>
         <button class="tab-btn" data-tab="suds">2. SuDS</button>
         <button class="tab-btn" data-tab="swmm">3. SWMM</button>
@@ -122,7 +159,8 @@
         <button class="tab-btn" data-tab="feh">5. FEH</button>
         <button class="tab-btn" data-tab="hymod">6. HYMOD</button>
         <button class="tab-btn" data-tab="lstm">7. LSTM</button>
-        <button class="tab-btn" data-tab="agents">8. AI Lab</button>
+        <button class="tab-btn" data-tab="flood2d">8. 2D Flood</button>
+        <button class="tab-btn" data-tab="agents">9. AI Lab</button>
       </nav>
       <!-- Pattern C: Instant Deterministic QA Compliance Banner -->
       <div id="qaBanner" class="qa-banner" style="display:none;"></div>
@@ -666,7 +704,82 @@
         </div>
       </div>
 
-      <!-- TAB 8: MULTI-RUN SCENARIO EXPLORER & STRICTLY SCOPED GEMMA 4 AGENTS -->
+      <!-- TAB 8: 2D SHALLOW-WATER FLOOD ENGINE (SFINCS + PURE-RUST HYDR) -->
+      <div id="tab-flood2d" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>2D Flood Engine (SFINCS / Rust SWE)</h2>
+            <div class="header-controls">
+              <span id="f2dBadge" class="badge-info">Ready</span>
+              <button id="btnRunFlood2d" class="btn btn-primary btn-xs">Run 2D Flood</button>
+            </div>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="f2dEngine">2D Solver Engine</label>
+              <select id="f2dEngine">
+                <option value="rust_hydr" selected>Rust Hydr (Pure-Rust 2D SWE · 4× Faster)</option>
+                <option value="sfincs">SFINCS (Local-Inertial 2D SWE)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="f2dCoupling">Inflow Coupling</label>
+              <select id="f2dCoupling">
+                <option value="rain_only" selected>Rain-on-Grid (FSR Storm)</option>
+                <option value="feh">Couple FEH 2025 / ReFH Q(t)</option>
+                <option value="scs">Couple SCS-CN Hydrograph</option>
+                <option value="hymod">Couple HYMOD Peak Flow</option>
+                <option value="lstm">Couple 671-Basin LSTM</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="f2dRain">Storm Depth (mm)</label>
+              <input id="f2dRain" type="number" step="5" min="15" max="250" value="75" />
+            </div>
+            <div class="field">
+              <label for="f2dDur">Duration (hr)</label>
+              <select id="f2dDur">
+                <option value="3">3 hr</option>
+                <option value="6" selected>6 hr</option>
+                <option value="12">12 hr</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="f2dCc">Climate Change (%)</label>
+              <input id="f2dCc" type="number" step="5" min="0" max="70" value="40" />
+            </div>
+            <div class="field">
+              <label for="f2dGrid">Grid Resolution</label>
+              <select id="f2dGrid">
+                <option value="36">36 × 36 (Fast)</option>
+                <option value="48" selected>48 × 48 (Balanced)</option>
+                <option value="64">64 × 64 (Detailed)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="metric-grid">
+            <div class="metric"><span class="k">Max Depth</span><strong id="f2dMaxDepth">—</strong><small id="f2dMassErr">Mass balance —</small></div>
+            <div class="metric"><span class="k">Peak Velocity</span><strong id="f2dMaxVel">—</strong><small id="f2dElapsed">—</small></div>
+            <div class="metric"><span class="k">Flooded Area (&gt;0.05 m)</span><strong id="f2dArea">—</strong><small id="f2dGridSub">—</small></div>
+            <div class="metric"><span class="k">Defra FD2320 Max Hazard</span><strong id="f2dHazard">—</strong><small id="f2dHazSub">HR = d(v+0.5)+DF</small></div>
+          </div>
+
+          <div class="hazard-bar" title="Defra FD2320 Flood Hazard Distribution (Blue=Low, Yellow=Moderate, Orange=Significant, Red=Extreme)">
+            <div id="hzLow" class="hz-low" style="width:0%;"></div>
+            <div id="hzMod" class="hz-mod" style="width:0%;"></div>
+            <div id="hzSig" class="hz-sig" style="width:0%;"></div>
+            <div id="hzExt" class="hz-ext" style="width:0%;"></div>
+          </div>
+
+          <div class="chart-wrap" style="margin-top:10px;height:185px;">
+            <canvas id="f2dChart"></canvas>
+          </div>
+          <div id="f2dNote" class="muted small-note">Runs real 2D Shallow-Water Equations (Bates et al. 2010 / SFINCS formulation) with live Defra LiDAR DTM. Click <strong>▶ Play</strong> in the map dock to animate storm rain, flood depth, velocity arrows &amp; hazard!</div>
+        </div>
+      </div>
+
+      <!-- TAB 9: MULTI-RUN SCENARIO EXPLORER & STRICTLY SCOPED GEMMA 4 AGENTS -->
       <div id="tab-agents" class="tab-panel">
         <div class="card">
           <div class="card-header">
@@ -750,7 +863,7 @@
   ></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script>window.UK_HYDRO_API_BASE = "https://hydro.orrerycharts.com";</script>
-  <script src="js/suds.js?v=20261228a"></script>
-  <script src="js/app.js?v=20261228a"></script>
+  <script src="js/suds.js?v=20261228c"></script>
+  <script src="js/app.js?v=20261228c"></script>
 </body>
 </html>

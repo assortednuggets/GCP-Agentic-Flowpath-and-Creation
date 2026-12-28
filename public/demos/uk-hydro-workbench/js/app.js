@@ -13,6 +13,7 @@
   let drawnAreaHa = null;
   let latestCatchment = null;
   let selectedCatchmentProps = null;
+  let selectedCatchmentFeature = null;
   let selectedCatchmentLayer = null;
   let catchmentLoadSeq = 0;
   let catchmentAbortController = null;
@@ -26,9 +27,17 @@
   let latestFehResult = null;
   let latestHymodResult = null;
   let latestLstmResult = null;
+  let latestFlood2dResult = null;
   let latestCatchmentBundle = null;
   let riversLayer = null;
   let streamsLayer = null;
+  let f2dCanvasOverlay = null;
+  let f2dCanvasEl = null;
+  let f2dArrowsLayer = null;
+  let f2dChart = null;
+  let playTimer = null;
+  let playFrameIdx = 0;
+  let isPlaying = false;
   let importedFehXmlCds = null;
   let latestQbarLs = 8.85;
   let activeTab = "ea";
@@ -163,6 +172,7 @@
     latestFehResult = null;
     latestHymodResult = null;
     latestLstmResult = null;
+    latestFlood2dResult = null;
     const radKm = Number(document.getElementById("radiusSelect").value || 15);
 
     siteCoordBadge.textContent = `${lat.toFixed(4)}°N, ${Math.abs(lon).toFixed(4)}°${lon < 0 ? "W" : "E"}`;
@@ -1254,6 +1264,7 @@
     selectedCatchmentGroup.clearLayers();
     selectedCatchmentLayer = null;
     selectedCatchmentProps = null;
+    selectedCatchmentFeature = null;
     const banner = document.getElementById("selectedCatchmentBanner");
     banner.style.display = "none";
     banner.innerHTML = "";
@@ -1339,6 +1350,7 @@
             if (selectedCatchmentLayer.bringToBack) selectedCatchmentLayer.bringToBack();
 
             selectedCatchmentProps = p;
+            selectedCatchmentFeature = feat;
             const banner = document.getElementById("selectedCatchmentBanner");
             banner.style.display = "block";
             banner.innerHTML =
@@ -2385,6 +2397,327 @@
     runLstm(false);
   });
 
+  // --- P3: Demountable / Draggable Storm & Flood Playback Dock + P4: 2D Flood Engine ---
+  const dockEl = document.getElementById("playbackDock");
+  const dragHandle = document.getElementById("dockDragHandle");
+  const btnPlayPause = document.getElementById("btnPlayPause");
+  const playScrubber = document.getElementById("playScrubber");
+  const playFrameLabel = document.getElementById("playFrameLabel");
+  const playStats = document.getElementById("playStats");
+
+  const dockState = { depth: true, rain: true, arrows: false, hazard: false };
+
+  function setDockMode(mode) {
+    if (!dockEl) return;
+    dockEl.dataset.mode = mode;
+    dockEl.classList.remove("dock-float", "dock-mini");
+    if (mode === "float") {
+      dockEl.classList.add("dock-float");
+      if (!dockEl.style.left) {
+        dockEl.style.left = "64px";
+        dockEl.style.top = "92px";
+      }
+    } else if (mode === "mini") {
+      dockEl.classList.add("dock-mini");
+      dockEl.style.left = "";
+      dockEl.style.top = "";
+    } else {
+      dockEl.style.left = "";
+      dockEl.style.top = "";
+    }
+    dockEl.querySelectorAll("[data-dock-mode]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.dockMode === mode);
+    });
+  }
+  dockEl?.querySelectorAll("[data-dock-mode]").forEach((b) => {
+    b.addEventListener("click", () => setDockMode(b.dataset.dockMode));
+  });
+
+  // Pointer-events drag for demountable Float mode (1:1 tracking, viewport-clamped)
+  if (dragHandle && dockEl) {
+    let dragging = false;
+    let startX = 0, startY = 0, origLeft = 0, origTop = 0;
+    dragHandle.addEventListener("pointerdown", (e) => {
+      if (dockEl.dataset.mode !== "float") return;
+      dragging = true;
+      dragHandle.setPointerCapture(e.pointerId);
+      const rect = dockEl.getBoundingClientRect();
+      const parentRect = dockEl.parentElement.getBoundingClientRect();
+      startX = e.clientX;
+      startY = e.clientY;
+      origLeft = rect.left - parentRect.left;
+      origTop = rect.top - parentRect.top;
+    });
+    dragHandle.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const parentRect = dockEl.parentElement.getBoundingClientRect();
+      const nextLeft = Math.max(8, Math.min(parentRect.width - dockEl.offsetWidth - 8, origLeft + (e.clientX - startX)));
+      const nextTop = Math.max(58, Math.min(parentRect.height - dockEl.offsetHeight - 8, origTop + (e.clientY - startY)));
+      dockEl.style.left = `${nextLeft}px`;
+      dockEl.style.top = `${nextTop}px`;
+    });
+    dragHandle.addEventListener("pointerup", () => { dragging = false; });
+    dragHandle.addEventListener("pointercancel", () => { dragging = false; });
+  }
+
+  function renderFlood2dFrame(frameIdx) {
+    const d = latestFlood2dResult;
+    if (!d || !d.frames_depth_mm?.length || !d.bounds_latlon) return;
+    const nFrames = d.frames_depth_mm.length;
+    const idx = Math.max(0, Math.min(nFrames - 1, frameIdx));
+    playFrameIdx = idx;
+    if (playScrubber) playScrubber.value = String(idx);
+
+    const tl = d.timeline || {};
+    const tHr = Number((tl.timestamps_hr || [])[idx] ?? idx);
+    const rainMmHr = Number((tl.rain_mm_hr || [])[idx] ?? 0);
+    const qIn = Number((tl.inflow_m3s || [])[idx] ?? 0);
+    const dMax = Number((tl.max_depth_m || [])[idx] ?? 0);
+    const fHa = Number((tl.flooded_area_ha || [])[idx] ?? 0);
+
+    if (playFrameLabel) playFrameLabel.textContent = `T+${tHr.toFixed(1)}h`;
+    if (playStats) {
+      playStats.innerHTML = `Rain <strong>${rainMmHr.toFixed(1)} mm/h</strong> · Q <strong>${qIn.toFixed(1)} m³/s</strong> · Max d <strong>${dMax.toFixed(2)} m</strong> · <strong>${fHa.toFixed(2)} ha</strong>`;
+    }
+
+    const ny = d.grid_ny;
+    const nx = d.grid_nx;
+    if (!f2dCanvasEl) {
+      f2dCanvasEl = document.createElement("canvas");
+    }
+    f2dCanvasEl.width = nx;
+    f2dCanvasEl.height = ny;
+    const ctx = f2dCanvasEl.getContext("2d");
+    const img = ctx.createImageData(nx, ny);
+    const px = img.data;
+
+    const frame = d.frames_depth_mm[idx];
+    const hz = d.max_hazard_cls;
+    const mask = d.active_mask;
+    const sweepPos = (idx / Math.max(1, nFrames - 1)) * nx;
+
+    for (let r = 0; r < ny; r++) {
+      for (let c = 0; c < nx; c++) {
+        const o = (r * nx + c) * 4;
+        // Strictly clip depth, hazard, AND storm rain pixels to the catchment polygon (+ buffer)
+        if (mask && mask[r] && !mask[r][c]) {
+          px[o] = 0; px[o + 1] = 0; px[o + 2] = 0; px[o + 3] = 0;
+          continue;
+        }
+        let red = 0, grn = 0, blu = 0, alp = 0;
+
+        if (dockState.hazard && hz && hz[r] && hz[r][c] > 0) {
+          const cls = hz[r][c];
+          if (cls === 1) { red = 56; grn = 189; blu = 248; alp = 140; }
+          else if (cls === 2) { red = 234; grn = 179; blu = 8; alp = 165; }
+          else if (cls === 3) { red = 249; grn = 115; blu = 22; alp = 185; }
+          else { red = 239; grn = 68; blu = 68; alp = 205; }
+        } else if (dockState.depth && frame && frame[r]) {
+          const mm = frame[r][c] || 0;
+          if (mm >= 15) {
+            const norm = Math.min(1, mm / 850);
+            red = Math.round(14 + (1 - norm) * 42);
+            grn = Math.round(116 + (1 - norm) * 90);
+            blu = Math.round(235 + norm * 20);
+            alp = Math.round(70 + norm * 165);
+          }
+        }
+
+        // Animated storm rain-band sweep synced to rain_mm_hr
+        if (dockState.rain && rainMmHr > 1.0) {
+          const dist = Math.abs(c - sweepPos);
+          const band = Math.max(0, 1 - dist / (nx * 0.45));
+          const rAlpha = Math.min(95, rainMmHr * 3.2 * band);
+          if (rAlpha > 8 && alp < 140) {
+            red = Math.min(255, Math.round((red * alp + 125 * rAlpha) / Math.max(1, alp + rAlpha)));
+            grn = Math.min(255, Math.round((grn * alp + 211 * rAlpha) / Math.max(1, alp + rAlpha)));
+            blu = Math.min(255, Math.round((blu * alp + 252 * rAlpha) / Math.max(1, alp + rAlpha)));
+            alp = Math.min(220, Math.max(alp, Math.round(rAlpha)));
+          }
+        }
+
+        px[o] = red; px[o + 1] = grn; px[o + 2] = blu; px[o + 3] = alp;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const dataUrl = f2dCanvasEl.toDataURL();
+
+    if (!f2dCanvasOverlay) {
+      f2dCanvasOverlay = L.imageOverlay(dataUrl, d.bounds_latlon, { opacity: 0.9, interactive: false }).addTo(map);
+    } else {
+      f2dCanvasOverlay.setUrl(dataUrl);
+      f2dCanvasOverlay.setBounds(d.bounds_latlon);
+    }
+
+    // Velocity arrows layer toggle
+    if (f2dArrowsLayer) { map.removeLayer(f2dArrowsLayer); f2dArrowsLayer = null; }
+    if (dockState.arrows && d.velocity_arrows?.length) {
+      const grp = L.layerGroup();
+      d.velocity_arrows.slice(0, 90).forEach(([lat, lon, vx, vy, spd]) => {
+        const scale = 0.00045 * Math.min(2.2, Math.max(0.4, spd));
+        grp.addLayer(L.polyline([[lat, lon], [lat - vy * scale, lon + vx * scale]], {
+          color: "#fef08a", weight: 1.5, opacity: 0.85, interactive: false,
+        }));
+      });
+      f2dArrowsLayer = grp.addTo(map);
+    }
+  }
+
+  function stopPlayback() {
+    isPlaying = false;
+    if (playTimer) { clearInterval(playTimer); playTimer = null; }
+    if (btnPlayPause) btnPlayPause.textContent = "▶ Play";
+  }
+
+  function togglePlayback() {
+    if (isPlaying) { stopPlayback(); return; }
+    if (!latestFlood2dResult) {
+      runFlood2d();
+      return;
+    }
+    isPlaying = true;
+    if (btnPlayPause) btnPlayPause.textContent = "⏸ Pause";
+    const speed = parseFloat(document.getElementById("playSpeed")?.value || "1") || 1;
+    const ms = Math.max(80, Math.round(320 / speed));
+    playTimer = setInterval(() => {
+      const n = latestFlood2dResult?.frames_depth_mm?.length || 1;
+      renderFlood2dFrame((playFrameIdx + 1) % n);
+    }, ms);
+  }
+
+  btnPlayPause?.addEventListener("click", togglePlayback);
+  playScrubber?.addEventListener("input", () => {
+    stopPlayback();
+    renderFlood2dFrame(parseInt(playScrubber.value, 10) || 0);
+  });
+  document.getElementById("playSpeed")?.addEventListener("change", () => {
+    if (isPlaying) { stopPlayback(); togglePlayback(); }
+  });
+  [
+    ["btnLayDepth", "depth"],
+    ["btnLayRain", "rain"],
+    ["btnLayArrows", "arrows"],
+    ["btnLayHazard", "hazard"],
+  ].forEach(([id, key]) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("click", () => {
+      dockState[key] = !dockState[key];
+      el.classList.toggle("active", dockState[key]);
+      if (latestFlood2dResult) renderFlood2dFrame(playFrameIdx);
+    });
+  });
+
+  async function runFlood2d() {
+    const btn = document.getElementById("btnRunFlood2d");
+    const badge = document.getElementById("f2dBadge");
+    if (btn) { btn.disabled = true; btn.textContent = "Simulating…"; }
+    if (badge) { badge.textContent = "Running 2D SWE…"; badge.className = "badge-info"; }
+    stopPlayback();
+
+    const engine = document.getElementById("f2dEngine")?.value || "rust_hydr";
+    const coupling = document.getElementById("f2dCoupling")?.value || "rain_only";
+    const payload = {
+      lat: activeLat,
+      lon: activeLon,
+      engine,
+      area_km2: selectedCatchmentProps?.area_km2 || null,
+      catchment_geojson: selectedCatchmentFeature || null,
+      buffer_m: 200,
+      storm_depth_mm: parseFloat(document.getElementById("f2dRain")?.value || "75") || 75,
+      storm_duration_hr: parseFloat(document.getElementById("f2dDur")?.value || "6") || 6,
+      climate_change_pct: parseFloat(document.getElementById("f2dCc")?.value || "40") || 40,
+      grid_size: parseInt(document.getElementById("f2dGrid")?.value || "48", 10) || 48,
+      n_frames: 16,
+    };
+
+    if (coupling === "feh" && latestFehResult?.refh_reconciliation?.hydrograph) {
+      const h = latestFehResult.refh_reconciliation.hydrograph;
+      payload.inflow_hydrograph_m3s = h.reconciled_future_m3s || h.reconciled_present_m3s;
+      payload.inflow_timestamps_hr = h.timestamps_hr;
+    } else if (coupling === "hymod" && latestHymodResult?.metrics?.peak_flow_m3s) {
+      const pk = Number(latestHymodResult.metrics.peak_flow_m3s);
+      payload.inflow_hydrograph_m3s = [0, pk * 0.35, pk, pk * 0.65, pk * 0.2, 0];
+      payload.inflow_timestamps_hr = [0, 1.5, 3, 4.5, 6, 9];
+    } else if (coupling === "lstm" && latestLstmResult?.metrics?.peak_flow_m3s) {
+      const pk = Number(latestLstmResult.metrics.peak_flow_m3s);
+      payload.inflow_hydrograph_m3s = [0, pk * 0.3, pk, pk * 0.7, pk * 0.25, 0];
+      payload.inflow_timestamps_hr = [0, 1.5, 3, 4.5, 6, 9];
+    }
+
+    setStatus(`Running ${engine === "rust_hydr" ? "Pure-Rust 2D SWE" : "SFINCS 2D SWE"}…`);
+    try {
+      const r = await fetch(apiUrl("/api/flood2d/run"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const d = await r.json();
+      if (d.error) {
+        document.getElementById("f2dNote").textContent = `2D error: ${d.error}`;
+        return;
+      }
+      latestFlood2dResult = d;
+      const sm = d.summary || {};
+      const hp = sm.hazard_pcts || {};
+
+      if (badge) {
+        badge.textContent = `${d.engine_used} · ${Math.round(d.elapsed_ms || 0)} ms`;
+        badge.className = "badge-ok";
+      }
+      document.getElementById("f2dMaxDepth").textContent = `${Number(sm.max_depth_m || 0).toFixed(2)} m`;
+      document.getElementById("f2dMassErr").textContent = `Mass err: ${Number(d.mass_balance_err_pct || 0).toFixed(3)}%`;
+      document.getElementById("f2dMaxVel").textContent = `${Number(sm.peak_velocity_ms || 0).toFixed(2)} m/s`;
+      document.getElementById("f2dElapsed").textContent = `${d.engine_label || d.engine_used}`;
+      document.getElementById("f2dArea").textContent = `${Number(sm.flooded_area_ha || 0).toFixed(2)} ha`;
+      document.getElementById("f2dGridSub").textContent = `${d.grid_nx}×${d.grid_ny} (${Number(d.dx_m || 0).toFixed(1)} m cells)`;
+      document.getElementById("f2dHazard").textContent = String(sm.max_hazard_class || "—").toUpperCase();
+      document.getElementById("f2dHazSub").textContent = `Peak HR: ${Number(sm.max_hazard_rating || 0).toFixed(2)}`;
+
+      document.getElementById("hzLow").style.width = `${hp.low || 0}%`;
+      document.getElementById("hzMod").style.width = `${hp.moderate || 0}%`;
+      document.getElementById("hzSig").style.width = `${hp.significant || 0}%`;
+      document.getElementById("hzExt").style.width = `${hp.extreme || 0}%`;
+
+      if (playScrubber) {
+        playScrubber.max = String(Math.max(0, (d.frames_depth_mm?.length || 1) - 1));
+      }
+      renderFlood2dFrame(Math.floor((d.frames_depth_mm?.length || 1) * 0.45));
+      if (d.bounds_latlon) map.fitBounds(d.bounds_latlon, { padding: [45, 45] });
+
+      const tl = d.timeline || {};
+      if (f2dChart) f2dChart.destroy();
+      f2dChart = new Chart(document.getElementById("f2dChart"), {
+        type: "line",
+        data: {
+          labels: (tl.timestamps_hr || []).map((t) => `${Number(t).toFixed(1)}h`),
+          datasets: [
+            { label: "Max Depth (m)", data: tl.max_depth_m || [], borderColor: "#38bdf8", backgroundColor: "rgba(56,189,248,0.14)", fill: true, tension: 0.25, pointRadius: 1.5 },
+            { label: "Flooded Area (ha)", data: tl.flooded_area_ha || [], borderColor: "#f43f5e", fill: false, tension: 0.25, pointRadius: 1.5 },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#cbd5e1", font: { size: 9.5 } } } },
+          scales: {
+            x: { ticks: { color: "#93a6c8", font: { size: 9.5 } }, grid: { color: "rgba(255,255,255,0.05)" } },
+            y: { ticks: { color: "#93a6c8", font: { size: 9.5 } }, grid: { color: "rgba(255,255,255,0.06)" } },
+          },
+        },
+      });
+
+      document.getElementById("f2dNote").textContent =
+        `DEM: ${d.dem_source || "LiDAR"} (${d.elev_min_m}–${d.elev_max_m} m AOD). Total rain ${sm.total_rain_mm} mm. Click ▶ Play on the map dock to animate!`;
+      setStatus(`2D Flood (${d.engine_used}) complete in ${Math.round(d.elapsed_ms || 0)} ms — Max d=${Number(sm.max_depth_m || 0).toFixed(2)} m`);
+    } catch (err) {
+      document.getElementById("f2dNote").textContent = `2D Flood failed: ${err.message}`;
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Run 2D Flood"; }
+    }
+  }
+  document.getElementById("btnRunFlood2d")?.addEventListener("click", runFlood2d);
+
   // Tabs (Mode-Driven Toggle Shell)
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -2405,6 +2738,9 @@
       }
       if (activeTab === "lstm" && !latestLstmResult) {
         runLstm(true);
+      }
+      if (activeTab === "flood2d" && !latestFlood2dResult) {
+        runFlood2d();
       }
       refreshQaAudit();
     });
