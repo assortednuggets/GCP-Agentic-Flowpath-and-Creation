@@ -15,6 +15,7 @@
   let selectedCatchmentProps = null;
   let selectedCatchmentFeature = null;
   let selectedCatchmentLayer = null;
+  let hasSelectedSite = false;
   let catchmentLoadSeq = 0;
   let catchmentAbortController = null;
   let latestLidar = null;
@@ -61,7 +62,7 @@
   let soilLayer = null;
 
   // --- Map & Watermark-Free ArcGIS Online Basemaps ---
-  const map = L.map("map", { zoomControl: true }).setView([DEFAULT_LAT, DEFAULT_LON], 10);
+  const map = L.map("map", { zoomControl: true, doubleClickZoom: false }).setView([DEFAULT_LAT, DEFAULT_LON], 10);
 
   const basemaps = {
     arcgis_topo: L.tileLayer("https://server.arcgisonline.com/arcgis/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}", {
@@ -577,11 +578,11 @@
       }
       return;
     }
-    setSiteLocation(e.latlng.lat, e.latlng.lng, false);
+    // Single-click does not trigger downloads; double-click a catchment to isolate & load data
   });
 
   // --- UK SuDS Greenfield Runoff & CIRIA C753 Attenuation ---
-  function recalcSuDS() {
+  function recalcSuDS(withAttenuation = true) {
     const areaHa = Math.max(0.01, parseFloat(document.getElementById("sudsArea").value) || 2.0);
     const saar = Math.max(400, parseFloat(document.getElementById("sudsSaar").value) || 650);
     const soil = parseFloat(document.getElementById("sudsSoil").value) || 0.47;
@@ -631,7 +632,7 @@
         },
       },
     });
-    recalcAttenuation();
+    if (withAttenuation) recalcAttenuation();
   }
 
   async function recalcAttenuation() {
@@ -1151,8 +1152,8 @@
       const data = await r.json();
       if (data.status === "ok") {
         clearSelectedCatchment(false);
-        await setSiteLocation(data.lat, data.lon, true);
-        setStatus(`Jumped to ${data.postcode} (${data.admin_district || ""})`);
+        map.setView([data.lat, data.lon], 11);
+        setStatus(`Jumped to ${data.postcode} (${data.admin_district || ""}) — double-click a catchment to download data`);
       } else {
         setStatus(`Postcode not found: ${q}`);
       }
@@ -1265,10 +1266,14 @@
     selectedCatchmentLayer = null;
     selectedCatchmentProps = null;
     selectedCatchmentFeature = null;
+    if (reloadMosaic) hasSelectedSite = false;
     const banner = document.getElementById("selectedCatchmentBanner");
     banner.style.display = "none";
     banner.innerHTML = "";
-    if (reloadMosaic) loadCatchmentsLayer();
+    if (reloadMosaic) {
+      setStatus("Double-click any catchment / water body on the map to isolate & download");
+      loadCatchmentsLayer();
+    }
   }
 
   async function loadCatchmentsLayer() {
@@ -1323,7 +1328,7 @@
           layer.bindTooltip(
             `<strong>${p.name}</strong><br>${p.category || level}${areaStr ? " · " + areaStr : ""}` +
             (p.management_catchment ? `<br>Mgmt: ${p.management_catchment}` : "") +
-            `<br><em>Click to isolate &amp; load soil/land cover/LiDAR</em>`,
+            `<br><em>Double-click to isolate &amp; download catchment data</em>`,
             { sticky: true }
           );
 
@@ -1333,9 +1338,11 @@
           layer.on("mouseout", () => {
             layer.setStyle(baseStyle);
           });
-          layer.on("click", async (ev) => {
+          layer.on("dblclick", async (ev) => {
             if (drawingSite) return;
             L.DomEvent.stopPropagation(ev);
+            L.DomEvent.preventDefault(ev);
+            hasSelectedSite = true;
 
             // Cancel any pending/in-flight mosaic fetches and wipe ALL other catchments
             cancelPendingCatchmentLoads();
@@ -2726,6 +2733,10 @@
       btn.classList.add("active");
       activeTab = btn.dataset.tab;
       document.getElementById(`tab-${activeTab}`).classList.add("active");
+      if (!hasSelectedSite) {
+        setStatus("Double-click a catchment on the map first to download data & run models");
+        return;
+      }
       if (activeTab === "scs") {
         renderScsSliders();
         runScsCompare();
@@ -2746,9 +2757,9 @@
     });
   });
 
-  // Initial Boot
+  // Initial Boot (no site/hydrology downloads until user double-clicks a catchment)
   renderScsSliders();
-  recalcSuDS();
-  setSiteLocation(DEFAULT_LAT, DEFAULT_LON, false);
+  recalcSuDS(false);
   loadCatchmentsLayer();
+  setStatus("Double-click any catchment / water body on the map to isolate & download");
 })();
