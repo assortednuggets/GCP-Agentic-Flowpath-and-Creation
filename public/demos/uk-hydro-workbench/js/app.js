@@ -33,9 +33,13 @@
   let riversLayer = null;
   let streamsLayer = null;
   let f2dCanvasOverlay = null;
-  let f2dCanvasEl = null;
+  let f2dCanvasEl = document.getElementById("f2dHiddenCanvas") || null;
   let f2dArrowsLayer = null;
   let f2dChart = null;
+  let map3d = null;
+  let map3dActive = false;
+  let map3dReady = false;
+  let map3dLabelLayerId = undefined;
   let playTimer = null;
   let playFrameIdx = 0;
   let isPlaying = false;
@@ -2490,7 +2494,7 @@
     const ny = d.grid_ny;
     const nx = d.grid_nx;
     if (!f2dCanvasEl) {
-      f2dCanvasEl = document.createElement("canvas");
+      f2dCanvasEl = document.getElementById("f2dHiddenCanvas") || document.createElement("canvas");
     }
     f2dCanvasEl.width = nx;
     f2dCanvasEl.height = ny;
@@ -2568,7 +2572,192 @@
       });
       f2dArrowsLayer = grp.addTo(map);
     }
+
+    // Keep MapLibre 3D Buildings Street View synced on every frame
+    syncFloodToMap3d(d);
   }
+
+  // --- MapLibre GL JS + OpenFreeMap 3D Buildings Street Flood View ---
+  function initMap3dIfNeeded(lat, lon) {
+    if (map3d || typeof maplibregl === "undefined") return;
+    map3d = new maplibregl.Map({
+      container: "map3d",
+      style: "https://tiles.openfreemap.org/styles/bright",
+      center: [lon, lat],
+      zoom: 16.4,
+      pitch: 52,
+      bearing: -20,
+      antialias: true,
+    });
+    map3d.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+
+    map3d.on("load", () => {
+      const layers = map3d.getStyle().layers || [];
+      for (let i = 0; i < layers.length; i++) {
+        if (layers[i].type === "symbol" && layers[i].layout && layers[i].layout["text-field"]) {
+          map3dLabelLayerId = layers[i].id;
+          break;
+        }
+      }
+      if (!map3d.getSource("openfreemap")) {
+        map3d.addSource("openfreemap", {
+          type: "vector",
+          url: "https://tiles.openfreemap.org/planet",
+        });
+      }
+      if (!map3d.getLayer("3d-buildings-context")) {
+        map3d.addLayer({
+          id: "3d-buildings-context",
+          source: "openfreemap",
+          "source-layer": "building",
+          type: "fill-extrusion",
+          minzoom: 14,
+          paint: {
+            "fill-extrusion-color": "#e2d6c5",
+            "fill-extrusion-height": ["coalesce", ["get", "render_height"], ["get", "height"], 7],
+            "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], ["get", "min_height"], 0],
+            "fill-extrusion-opacity": 0.78,
+          },
+        }, map3dLabelLayerId);
+      }
+
+      map3d.on("click", "flood-buildings-3d", (e) => {
+        const feat = e.features?.[0];
+        if (!feat) return;
+        const p = feat.properties || {};
+        const dMax = Number(p.max_perimeter_depth_m || 0).toFixed(2);
+        const risk = String(p.risk_class || "dry").toUpperCase();
+        new maplibregl.Popup()
+          .setLngLat(e.lngLat)
+          .setHTML(
+            `<strong>${p.name || "Building"}</strong><br>` +
+            `Type: ${p.building_type || "building"} · Height: ${Number(p.height_m || 7.5).toFixed(1)} m<br>` +
+            `Peak Wall Depth: <strong>${dMax} m</strong> (${risk})`
+          )
+          .addTo(map3d);
+      });
+      map3d.on("mouseenter", "flood-buildings-3d", () => { map3d.getCanvas().style.cursor = "pointer"; });
+      map3d.on("mouseleave", "flood-buildings-3d", () => { map3d.getCanvas().style.cursor = ""; });
+
+      map3dReady = true;
+      if (latestFlood2dResult) syncFloodToMap3d(latestFlood2dResult);
+    });
+  }
+
+  function syncFloodToMap3d(d) {
+    if (!map3d || !map3dReady || !d?.bounds_latlon || !f2dCanvasEl) return;
+    const [[south, west], [north, east]] = d.bounds_latlon;
+    const coords = [
+      [west, north],
+      [east, north],
+      [east, south],
+      [west, south],
+    ];
+
+    const cSrc = map3d.getSource("f2d-flood-canvas");
+    if (!cSrc) {
+      map3d.addSource("f2d-flood-canvas", {
+        type: "canvas",
+        canvas: f2dCanvasEl.id || "f2dHiddenCanvas",
+        coordinates: coords,
+        animate: true,
+      });
+    } else {
+      cSrc.setCoordinates(coords);
+    }
+    if (!map3d.getLayer("f2d-flood-layer")) {
+      const beforeId = map3d.getLayer("3d-buildings-context") ? "3d-buildings-context" : map3dLabelLayerId;
+      map3d.addLayer({
+        id: "f2d-flood-layer",
+        type: "raster",
+        source: "f2d-flood-canvas",
+        paint: {
+          "raster-opacity": 0.9,
+          "raster-resampling": "linear",
+          "raster-fade-duration": 0,
+        },
+      }, beforeId);
+    }
+
+    if (d.buildings_geojson?.features?.length) {
+      const bSrc = map3d.getSource("f2d-buildings-src");
+      if (!bSrc) {
+        map3d.addSource("f2d-buildings-src", {
+          type: "geojson",
+          data: d.buildings_geojson,
+        });
+      } else {
+        bSrc.setData(d.buildings_geojson);
+      }
+      if (!map3d.getLayer("flood-buildings-3d")) {
+        map3d.addLayer({
+          id: "flood-buildings-3d",
+          type: "fill-extrusion",
+          source: "f2d-buildings-src",
+          paint: {
+            "fill-extrusion-color": [
+              "match",
+              ["get", "risk_class"],
+              "severe", "#ef4444",
+              "flooded", "#f97316",
+              "watch", "#f59e0b",
+              "#e5d5c0",
+            ],
+            "fill-extrusion-height": ["coalesce", ["get", "height_m"], 7.5],
+            "fill-extrusion-base": 0,
+            "fill-extrusion-opacity": 0.94,
+          },
+        }, map3dLabelLayerId);
+      }
+    } else if (map3d.getLayer("flood-buildings-3d")) {
+      map3d.removeLayer("flood-buildings-3d");
+    }
+  }
+
+  function open3dStreetView() {
+    map3dActive = true;
+    const modeSel = document.getElementById("f2dMode");
+    const gridSel = document.getElementById("f2dGrid");
+    if (modeSel) modeSel.value = "street_3d";
+    if (gridSel && (parseInt(gridSel.value, 10) || 48) < 80) gridSel.value = "80";
+
+    const m3 = document.getElementById("map3d");
+    const ctrl = document.getElementById("map3dControls");
+    if (m3) { m3.classList.add("active"); m3.setAttribute("aria-hidden", "false"); }
+    if (ctrl) ctrl.style.display = "flex";
+    document.getElementById("btnToggle3dMap")?.classList.add("active");
+
+    initMap3dIfNeeded(activeLat, activeLon);
+    if (map3d) {
+      map3d.resize();
+      map3d.flyTo({ center: [activeLon, activeLat], zoom: 16.4, pitch: 52, bearing: -20, duration: 750 });
+    }
+    if (latestFlood2dResult?.mode !== "street_3d") {
+      runFlood2d();
+    } else {
+      syncFloodToMap3d(latestFlood2dResult);
+    }
+  }
+
+  function close3dStreetView() {
+    map3dActive = false;
+    const m3 = document.getElementById("map3d");
+    const ctrl = document.getElementById("map3dControls");
+    if (m3) { m3.classList.remove("active"); m3.setAttribute("aria-hidden", "true"); }
+    if (ctrl) ctrl.style.display = "none";
+    document.getElementById("btnToggle3dMap")?.classList.remove("active");
+    map.invalidateSize();
+  }
+
+  document.getElementById("btnToggle3dMap")?.addEventListener("click", () => {
+    if (map3dActive) close3dStreetView();
+    else open3dStreetView();
+  });
+  document.getElementById("btnOpen3dView")?.addEventListener("click", open3dStreetView);
+  document.getElementById("btnBackTo2d")?.addEventListener("click", close3dStreetView);
+  document.getElementById("btnReset3dAngle")?.addEventListener("click", () => {
+    if (map3d) map3d.flyTo({ center: [activeLon, activeLat], zoom: 16.4, pitch: 52, bearing: -20, duration: 600 });
+  });
 
   function stopPlayback() {
     isPlaying = false;
@@ -2624,12 +2813,15 @@
 
     const engine = document.getElementById("f2dEngine")?.value || "rust_hydr";
     const coupling = document.getElementById("f2dCoupling")?.value || "rain_only";
+    const mode = document.getElementById("f2dMode")?.value || "catchment";
     const payload = {
       lat: activeLat,
       lon: activeLon,
+      mode,
+      street_radius_m: 200,
       engine,
       area_km2: selectedCatchmentProps?.area_km2 || null,
-      catchment_geojson: selectedCatchmentFeature || null,
+      catchment_geojson: mode === "street_3d" ? null : (selectedCatchmentFeature || null),
       buffer_m: 200,
       storm_depth_mm: parseFloat(document.getElementById("f2dRain")?.value || "75") || 75,
       storm_duration_hr: parseFloat(document.getElementById("f2dDur")?.value || "6") || 6,
@@ -2685,6 +2877,22 @@
       document.getElementById("hzMod").style.width = `${hp.moderate || 0}%`;
       document.getElementById("hzSig").style.width = `${hp.significant || 0}%`;
       document.getElementById("hzExt").style.width = `${hp.extreme || 0}%`;
+
+      const bSumEl = document.getElementById("f2dBuildingSummary");
+      if (bSumEl) {
+        if (d.building_stats && d.building_stats.total > 0) {
+          const bs = d.building_stats;
+          bSumEl.style.display = "flex";
+          bSumEl.innerHTML =
+            `<strong>${bs.total} Buildings</strong>` +
+            `<span class="b-pill dry">Dry ${bs.dry}</span>` +
+            `<span class="b-pill watch">Watch ${bs.watch}</span>` +
+            `<span class="b-pill flooded">Flooded ${bs.flooded}</span>` +
+            `<span class="b-pill severe">Severe ${bs.severe}</span>`;
+        } else {
+          bSumEl.style.display = "none";
+        }
+      }
 
       if (playScrubber) {
         playScrubber.max = String(Math.max(0, (d.frames_depth_mm?.length || 1) - 1));

@@ -11,7 +11,8 @@
     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
     crossorigin=""
   />
-  <link rel="stylesheet" href="css/styles.css?v=20261228d" />
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css?v=20261229a" />
 </head>
 <body>
   <header class="topbar">
@@ -41,6 +42,19 @@
     <!-- LEFT: INTERACTIVE UK MAP -->
     <section class="map-pane">
       <div id="map"></div>
+      <div id="map3d" class="map3d-container" aria-hidden="true"></div>
+      <canvas id="f2dHiddenCanvas" style="display:none;"></canvas>
+
+      <div id="map3dControls" class="map3d-controls" style="display:none;">
+        <button id="btnBackTo2d" class="btn btn-secondary btn-xs" type="button">← Back to 2D GIS Map</button>
+        <button id="btnReset3dAngle" class="btn btn-secondary btn-xs" type="button">Reset 3D Angle</button>
+        <div class="bldg-risk-legend" title="Peak flood depth touching building perimeter">
+          <span><i style="background:#e5d5c0;"></i>Dry</span>
+          <span><i style="background:#f59e0b;"></i>Watch 0.05–0.3m</span>
+          <span><i style="background:#f97316;"></i>Flooded 0.3–0.6m</span>
+          <span><i style="background:#ef4444;"></i>Severe &gt;0.6m</span>
+        </div>
+      </div>
 
       <!-- Floating Top Toolbar -->
       <div class="map-toolbar">
@@ -98,6 +112,7 @@
           <button id="btnToggleRivers" class="btn btn-secondary" title="Toggle EA Statutory Main Rivers (cached on catchment click)">EA Rivers</button>
           <button id="btnToggleStreams" class="btn btn-secondary" title="Toggle OSM Waterways, Streams & Ditches (cached on catchment click)">OSM Streams</button>
           <button id="btnToggleFz" class="btn btn-secondary" title="Toggle EA Flood Map for Planning (Flood Zones 2 & 3) WMS">EA Flood Zones</button>
+          <button id="btnToggle3dMap" class="btn btn-accent" title="Switch to free OpenFreeMap / MapLibre 3D Buildings Street Flood View">3D Buildings</button>
         </div>
       </div>
 
@@ -711,10 +726,18 @@
             <h2>2D Flood Engine (SFINCS / Rust SWE)</h2>
             <div class="header-controls">
               <span id="f2dBadge" class="badge-info">Ready</span>
+              <button id="btnOpen3dView" class="btn btn-accent btn-xs" type="button">3D Building View</button>
               <button id="btnRunFlood2d" class="btn btn-primary btn-xs">Run 2D Flood</button>
             </div>
           </div>
           <div class="form-grid">
+            <div class="field">
+              <label for="f2dMode">Domain Mode</label>
+              <select id="f2dMode">
+                <option value="catchment" selected>Catchment Scale (Full Polygon)</option>
+                <option value="street_3d">3D Street &amp; Buildings (400 m · ~4 m cells)</option>
+              </select>
+            </div>
             <div class="field">
               <label for="f2dEngine">2D Solver Engine</label>
               <select id="f2dEngine">
@@ -754,6 +777,8 @@
                 <option value="36">36 × 36 (Fast)</option>
                 <option value="48" selected>48 × 48 (Balanced)</option>
                 <option value="64">64 × 64 (Detailed)</option>
+                <option value="80">80 × 80 (Street 5m)</option>
+                <option value="96">96 × 96 (Street 4m)</option>
               </select>
             </div>
           </div>
@@ -771,6 +796,8 @@
             <div id="hzSig" class="hz-sig" style="width:0%;"></div>
             <div id="hzExt" class="hz-ext" style="width:0%;"></div>
           </div>
+
+          <div id="f2dBuildingSummary" class="bldg-summary-strip" style="display:none;"></div>
 
           <div class="chart-wrap" style="margin-top:10px;height:185px;">
             <canvas id="f2dChart"></canvas>
@@ -861,9 +888,10 @@
     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
     crossorigin=""
   ></script>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script>window.UK_HYDRO_API_BASE = "https://hydro.orrerycharts.com";</script>
-  <script src="js/suds.js?v=20261228d"></script>
-  <script src="js/app.js?v=20261228d"></script>
+  <script src="js/suds.js?v=20261229a"></script>
+  <script src="js/app.js?v=20261229a"></script>
 </body>
 </html>
