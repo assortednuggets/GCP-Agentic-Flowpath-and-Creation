@@ -12,7 +12,7 @@
     crossorigin=""
   />
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261229a" />
+  <link rel="stylesheet" href="css/styles.css?v=20261229b" />
 </head>
 <body>
   <header class="topbar">
@@ -26,9 +26,9 @@
     </div>
     <div class="topbar-actions">
       <select id="climateScenarioSelect" class="compact-select" title="Met Office HadUK-Grid / UKCP18 Climate Scenario">
-        <option value="baseline_1991_2020">HadUK 1991–2020 Baseline</option>
+        <option value="baseline_1991_2020" selected>HadUK 1991–2020 Baseline</option>
         <option value="ukcp18_2050s_2c">UKCP18 2050s (+2°C)</option>
-        <option value="ukcp18_2070s_4c_rcp85" selected>UKCP18 2070s (+4°C / RCP8.5)</option>
+        <option value="ukcp18_2070s_4c_rcp85">UKCP18 2070s (+4°C / RCP8.5)</option>
       </select>
       <form id="postcodeForm" class="postcode-search" autocomplete="off">
         <input id="postcodeInput" type="text" placeholder="UK Postcode (e.g. BN1 1EE)" maxlength="12" />
@@ -105,7 +105,7 @@
 
         <div class="toolbar-actions">
           <button id="btnDrawSite" class="btn btn-accent" title="Click points on map to outline a development site and compute area (ha)">Draw Site Polygon</button>
-          <button id="btnClearSite" class="btn btn-secondary" title="Clear drawn site polygon">Clear Site</button>
+          <button id="btnClearSite" class="btn btn-secondary" title="Reset entire map, selected catchment, overlays &amp; 2D flood to start again">Clear / Reset</button>
           <button id="btnToggleLidarHill" class="btn btn-secondary" title="Toggle Defra/EA 1m LiDAR DTM Hillshade WMS">1m LiDAR Hillshade</button>
           <button id="btnToggleLidarElev" class="btn btn-secondary" title="Toggle Defra/EA 1m LiDAR DTM Elevation WMS">1m LiDAR DTM</button>
           <button id="btnToggleSoil" class="btn btn-secondary" title="Toggle Whole-UK BGS UKSO Soil Texture WMS">UK Soil Map</button>
@@ -891,7 +891,7 @@
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script>window.UK_HYDRO_API_BASE = "https://hydro.orrerycharts.com";</script>
-  <script src="js/suds.js?v=20261229a"></script>
-  <script src="js/app.js?v=20261229a"></script>
+  <script src="js/suds.js?v=20261229b"></script>
+  <script src="js/app.js?v=20261229b"></script>
 </body>
 </html>

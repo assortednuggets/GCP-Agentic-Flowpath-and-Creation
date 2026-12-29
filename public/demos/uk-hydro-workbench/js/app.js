@@ -555,9 +555,76 @@
     btnDrawSite.classList.remove("active");
     btnDrawSite.textContent = "Draw Site Polygon";
     map.getContainer().style.cursor = "";
-    if (sitePolygon) siteLayer.removeLayer(sitePolygon);
-    sitePolygon = null;
+
+    // Stop & clear 2D Flood playback and overlays
+    stopPlayback();
+    if (f2dCanvasOverlay) { map.removeLayer(f2dCanvasOverlay); f2dCanvasOverlay = null; }
+    if (f2dArrowsLayer) { map.removeLayer(f2dArrowsLayer); f2dArrowsLayer = null; }
+    latestFlood2dResult = null;
+    const bSumEl = document.getElementById("f2dBuildingSummary");
+    if (bSumEl) bSumEl.style.display = "none";
+    if (playScrubber) playScrubber.value = "0";
+    if (playFrameLabel) playFrameLabel.textContent = "T+0.0h";
+    if (playStats) playStats.innerHTML = "Run <strong>8. 2D Flood</strong> (or any hydrograph tab) then press Play";
+    const f2dBadge = document.getElementById("f2dBadge");
+    if (f2dBadge) { f2dBadge.textContent = "Ready"; f2dBadge.className = "badge-info"; }
+
+    // Close 3D view & remove 3D flood/building/catchment layers
+    if (typeof close3dStreetView === "function") close3dStreetView();
+    if (map3d && map3dReady) {
+      ["f2d-flood-layer", "flood-buildings-3d", "selected-catchment-3d"].forEach((lid) => {
+        if (map3d.getLayer(lid)) map3d.removeLayer(lid);
+      });
+      ["f2d-flood-canvas", "f2d-buildings-src", "selected-catchment-3d-src"].forEach((sid) => {
+        if (map3d.getSource(sid)) map3d.removeSource(sid);
+      });
+    }
+
+    // Clear all site, pin, station, river & WMS overlays
+    if (sitePolygon) { siteLayer.removeLayer(sitePolygon); sitePolygon = null; }
+    if (sitePin) { siteLayer.removeLayer(sitePin); sitePin = null; }
+    if (radiusCircle) { siteLayer.removeLayer(radiusCircle); radiusCircle = null; }
+    stationLayer.clearLayers();
+    if (riversLayer) { map.removeLayer(riversLayer); riversLayer = null; }
+    if (streamsLayer) { map.removeLayer(streamsLayer); streamsLayer = null; }
+    if (fzLayer) { map.removeLayer(fzLayer); fzLayer = null; }
+    if (lidarHillLayer) { map.removeLayer(lidarHillLayer); lidarHillLayer = null; }
+    if (lidarElevLayer) { map.removeLayer(lidarElevLayer); lidarElevLayer = null; }
+    if (soilLayer) { map.removeLayer(soilLayer); soilLayer = null; }
+    [
+      "btnToggleRivers", "btnToggleStreams", "btnToggleFz",
+      "btnToggleLidarHill", "btnToggleLidarElev", "btnToggleSoil", "btnToggle3dMap",
+    ].forEach((id) => document.getElementById(id)?.classList.remove("active"));
+
+    // Reset cached site/model state and UI controls back to defaults
+    latestCatchment = null;
+    latestCatchmentBundle = null;
+    latestLidar = null;
+    latestSoil = null;
+    latestLandCover = null;
+    latestClimate = null;
+    latestFehResult = null;
+    latestHymodResult = null;
+    latestLstmResult = null;
+    hasSelectedSite = false;
+    activeLat = DEFAULT_LAT;
+    activeLon = DEFAULT_LON;
+
+    const strip = document.getElementById("catchmentReadinessStrip");
+    if (strip) strip.style.display = "none";
+    const climSel = document.getElementById("climateScenarioSelect");
+    if (climSel) climSel.value = "baseline_1991_2020";
+    const f2dModeSel = document.getElementById("f2dMode");
+    if (f2dModeSel) f2dModeSel.value = "catchment";
+    const f2dGridSel = document.getElementById("f2dGrid");
+    if (f2dGridSel) f2dGridSel.value = "48";
     drawnAreaReadout.textContent = "— (click Draw Site)";
+    siteCoordBadge.textContent = "—";
+    if (stationList) stationList.innerHTML = `<p class="muted">Double-click a catchment on the map to load stations.</p>`;
+
+    map.setView([DEFAULT_LAT, DEFAULT_LON], 10);
+    clearSelectedCatchment(true);
+    setStatus("Map reset — double-click any catchment / water body to start");
   });
 
   map.on("click", (e) => {
@@ -2559,6 +2626,7 @@
       f2dCanvasOverlay.setUrl(dataUrl);
       f2dCanvasOverlay.setBounds(d.bounds_latlon);
     }
+    if (f2dCanvasOverlay.bringToFront) f2dCanvasOverlay.bringToFront();
 
     // Velocity arrows layer toggle
     if (f2dArrowsLayer) { map.removeLayer(f2dArrowsLayer); f2dArrowsLayer = null; }
@@ -2666,17 +2734,36 @@
       cSrc.setCoordinates(coords);
     }
     if (!map3d.getLayer("f2d-flood-layer")) {
-      const beforeId = map3d.getLayer("3d-buildings-context") ? "3d-buildings-context" : map3dLabelLayerId;
+      // Place 2D water flow ON TOP of the 3D map & buildings so water flow is always clearly visible
       map3d.addLayer({
         id: "f2d-flood-layer",
         type: "raster",
         source: "f2d-flood-canvas",
         paint: {
-          "raster-opacity": 0.9,
+          "raster-opacity": 0.85,
           "raster-resampling": "linear",
           "raster-fade-duration": 0,
         },
-      }, beforeId);
+      });
+    }
+
+    if (selectedCatchmentFeature) {
+      const cGeoSrc = map3d.getSource("selected-catchment-3d-src");
+      if (!cGeoSrc) {
+        map3d.addSource("selected-catchment-3d-src", { type: "geojson", data: selectedCatchmentFeature });
+      } else {
+        cGeoSrc.setData(selectedCatchmentFeature);
+      }
+      if (!map3d.getLayer("selected-catchment-3d")) {
+        map3d.addLayer({
+          id: "selected-catchment-3d",
+          type: "line",
+          source: "selected-catchment-3d-src",
+          paint: { "line-color": "#f43f5e", "line-width": 2.5 },
+        }, map3dLabelLayerId);
+      }
+    } else if (map3d.getLayer("selected-catchment-3d")) {
+      map3d.removeLayer("selected-catchment-3d");
     }
 
     if (d.buildings_geojson?.features?.length) {
@@ -2712,15 +2799,15 @@
     } else if (map3d.getLayer("flood-buildings-3d")) {
       map3d.removeLayer("flood-buildings-3d");
     }
+
+    // Guarantee 2D water flow stays the very top layer above the 3D map & buildings
+    if (map3d.getLayer("f2d-flood-layer")) {
+      map3d.moveLayer("f2d-flood-layer");
+    }
   }
 
   function open3dStreetView() {
     map3dActive = true;
-    const modeSel = document.getElementById("f2dMode");
-    const gridSel = document.getElementById("f2dGrid");
-    if (modeSel) modeSel.value = "street_3d";
-    if (gridSel && (parseInt(gridSel.value, 10) || 48) < 80) gridSel.value = "80";
-
     const m3 = document.getElementById("map3d");
     const ctrl = document.getElementById("map3dControls");
     if (m3) { m3.classList.add("active"); m3.setAttribute("aria-hidden", "false"); }
@@ -2730,12 +2817,20 @@
     initMap3dIfNeeded(activeLat, activeLon);
     if (map3d) {
       map3d.resize();
-      map3d.flyTo({ center: [activeLon, activeLat], zoom: 16.4, pitch: 52, bearing: -20, duration: 750 });
+      if (selectedCatchmentLayer) {
+        const b = selectedCatchmentLayer.getBounds();
+        map3d.fitBounds(
+          [[b.getWest(), b.getSouth()], [b.getEast(), b.getNorth()]],
+          { padding: 40, pitch: 50, bearing: -20, duration: 750 }
+        );
+      } else {
+        map3d.flyTo({ center: [activeLon, activeLat], zoom: 16.4, pitch: 52, bearing: -20, duration: 750 });
+      }
     }
-    if (latestFlood2dResult?.mode !== "street_3d") {
-      runFlood2d();
-    } else {
+    if (latestFlood2dResult) {
       syncFloodToMap3d(latestFlood2dResult);
+    } else if (selectedCatchmentFeature) {
+      runFlood2d();
     }
   }
 
@@ -2805,6 +2900,12 @@
   });
 
   async function runFlood2d() {
+    const mode = document.getElementById("f2dMode")?.value || "catchment";
+    if (mode === "catchment" && !selectedCatchmentFeature) {
+      setStatus("Double-click a catchment on the map first to run full-catchment 2D Flood");
+      return;
+    }
+
     const btn = document.getElementById("btnRunFlood2d");
     const badge = document.getElementById("f2dBadge");
     if (btn) { btn.disabled = true; btn.textContent = "Simulating…"; }
@@ -2813,7 +2914,6 @@
 
     const engine = document.getElementById("f2dEngine")?.value || "rust_hydr";
     const coupling = document.getElementById("f2dCoupling")?.value || "rain_only";
-    const mode = document.getElementById("f2dMode")?.value || "catchment";
     const payload = {
       lat: activeLat,
       lon: activeLon,
